@@ -44,8 +44,7 @@ export function BoardView() {
     <div className="space-y-5 pb-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Board</p>
-          <h1 className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-2xl font-semibold tracking-[-0.03em]">
+          <h1 className="flex flex-wrap gap-x-5 gap-y-1 text-2xl font-semibold tracking-[-0.03em]">
             {total === 0 ? (
               'Plan bigger work here'
             ) : (
