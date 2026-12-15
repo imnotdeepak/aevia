@@ -6,7 +6,7 @@ import { Check, Minus, Plus, Trash2 } from 'lucide-react';
 import type { HabitInput } from '@/app/app/actions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ACCENT_COLOR, ALL_DAYS, HABIT_COLORS, TIMES_OF_DAY, WEEKDAY_NAMES, WEEKDAYS, habitColor, habitInk, normalizeDays, normalizeHabitColor, type TimeOfDay } from '@/lib/habit-utils';
+import { ACCENT_COLOR, ALL_DAYS, HABIT_COLORS, TIMES_OF_DAY, WEEKDAY_NAMES, WEEKDAYS, WEEK_ORDER, habitColor, habitInk, normalizeDays, normalizeHabitColor, type TimeOfDay } from '@/lib/habit-utils';
 
 type Props = {
   open: boolean;
@@ -111,7 +111,8 @@ function HabitForm({ initial, onSubmit, onDelete }: Pick<Props, 'initial' | 'onS
         )}
         <p className="mt-2 text-sm font-medium">{weekly ? 'Available days' : 'Repeats on'}</p>
         <div className="flex gap-1.5">
-          {WEEKDAYS.map((label, day) => {
+          {WEEK_ORDER.map((day) => {
+            const label = WEEKDAYS[day];
             const on = days.includes(String(day));
             return (
               <button key={day} type="button" aria-pressed={on} aria-label={WEEKDAY_NAMES[day]} onClick={() => toggleDay(day)} className={`grid size-10 place-items-center rounded-full border text-sm font-semibold transition-colors ${on ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-border text-muted-foreground hover:border-[var(--border-strong)]'}`}>

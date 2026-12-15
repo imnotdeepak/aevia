@@ -141,9 +141,10 @@ export async function setHabitFreeze(habitId: string, date: string, frozen: bool
   if (target.completed.includes(date)) throw new Error('That day is already done.');
   if (target.frozen.includes(date)) return;
 
-  // Replay the token balance with this freeze added; it must never go below zero.
+  // Replay the token balance with this freeze added; it must not spend a token that was never earned.
+  // Comparing with the current history keeps older freezes from blocking new ones if the rules shift.
   const proposed = habits.map((item) => (item.id === habitId ? { ...item, frozen: [...item.frozen, date] } : item));
-  if (!freezeTokens(proposed, today).valid) throw new Error('No freeze tokens available. Earn one with a week at 80% or better.');
+  if (freezeTokens(proposed, today).overdrawn > freezeTokens(habits, today).overdrawn) throw new Error('No freeze tokens available. Earn one with a week at 80% or better.');
 
   await db.insert(habitFreeze).values({ id: randomUUID(), habitId, userId: user.id, date }).onConflictDoNothing();
   refresh();

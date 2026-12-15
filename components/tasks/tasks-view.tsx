@@ -8,7 +8,7 @@ import { Panel, ProgressRing } from '@/components/dashboard-visuals';
 import { useTasks } from '@/components/app-data';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useToday } from '@/components/habits/use-habits';
-import { addDays, fromDateKey } from '@/lib/habit-utils';
+import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
 
 const percent = (done: number, total: number) => (total === 0 ? 0 : Math.round((done / total) * 100));
 const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
@@ -21,9 +21,8 @@ export function TasksView() {
 
   if (!today) return <div className="h-96 animate-pulse rounded-[1.85rem] bg-card" aria-busy="true" aria-label="Loading" />;
 
-  const thisWeekStart = addDays(today, -fromDateKey(today).getDay());
-  const weekStart = addDays(thisWeekStart, weekOffset * 7);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const start = addDays(weekStart(today), weekOffset * 7);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const byDay = new Map(week.map((key) => [key, tasks.filter((item) => item.date === key)]));
   const weekTasks = week.flatMap((key) => byDay.get(key) ?? []);
   const weekDone = weekTasks.filter((item) => item.done).length;

@@ -71,9 +71,12 @@ export function addDays(key: string, amount: number) {
   return toDateKey(date);
 }
 
-/** The Sunday that starts the week containing the given date. */
+/** Weekday digits in display order: weeks run Monday to Sunday. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+/** The Monday that starts the week containing the given date. */
 export function weekStart(key: string) {
-  return addDays(key, -fromDateKey(key).getDay());
+  return addDays(key, -((fromDateKey(key).getDay() + 6) % 7));
 }
 
 export function isScheduled(habit: Pick<HabitData, 'days'>, key: string) {
@@ -87,7 +90,7 @@ export function normalizeDays(days: string) {
 
 export const isWeekly = (habit: Pick<HabitData, 'weeklyTarget'>) => habit.weeklyTarget !== null;
 
-/** Completions in the week (Sunday to Saturday) containing the given date. */
+/** Completions in the week (Monday to Sunday) containing the given date. */
 export function weekCount(habit: HabitData, key: string) {
   const done = new Set(habit.completed);
   const start = weekStart(key);
@@ -237,8 +240,8 @@ export type FreezeTokens = {
   available: number;
   /** Freezes already spent. */
   used: number;
-  /** False when the freezes on record would spend more tokens than were ever earned. */
-  valid: boolean;
+  /** Freezes on record that had no token to spend, e.g. after the week boundaries changed. */
+  overdrawn: number;
 };
 
 /**
@@ -267,13 +270,13 @@ export function freezeTokens(habits: HabitData[], today: string): FreezeTokens {
   // Tokens earned on a date are available to spend on that same date.
   events.sort((a, b) => (a.date === b.date ? b.delta - a.delta : a.date < b.date ? -1 : 1));
   let balance = 0;
-  let valid = true;
+  let overdrawn = 0;
   for (const event of events) {
     balance = Math.min(MAX_FREEZES, balance + event.delta);
     if (balance < 0) {
-      valid = false;
+      overdrawn++;
       balance = 0;
     }
   }
-  return { available: balance, used, valid };
+  return { available: balance, used, overdrawn };
 }

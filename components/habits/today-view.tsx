@@ -33,6 +33,7 @@ import {
   isWeekly,
   streakInDays,
   weekCount,
+  weekStart,
   type HabitData,
   type HabitState,
 } from '@/lib/habit-utils';
@@ -114,8 +115,7 @@ export function TodayView() {
   const doneTasks = dayTasks.filter((item) => item.done);
 
   // The strip always shows this week, Monday to Sunday, so days stay in place.
-  const monday = addDays(today, -((fromDateKey(today).getDay() + 6) % 7));
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i));
   const weekConsistency = consistency(habits, addDays(today, -6), today);
   const byLength = (a: { habit: HabitData; streak: number }, b: { habit: HabitData; streak: number }) => streakInDays(b.habit, b.streak) - streakInDays(a.habit, a.streak);
   const topStreak = habits.map((habit) => ({ habit, streak: currentStreak(habit, today) })).sort(byLength)[0];
