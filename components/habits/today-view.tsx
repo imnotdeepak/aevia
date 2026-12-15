@@ -113,8 +113,10 @@ export function TodayView() {
   const openTasks = dayTasks.filter((item) => !item.done);
   const doneTasks = dayTasks.filter((item) => item.done);
 
-  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-  const weekConsistency = consistency(habits, week[0], today);
+  // The strip always shows this week, Monday to Sunday, so days stay in place.
+  const monday = addDays(today, -((fromDateKey(today).getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const weekConsistency = consistency(habits, addDays(today, -6), today);
   const byLength = (a: { habit: HabitData; streak: number }, b: { habit: HabitData; streak: number }) => streakInDays(b.habit, b.streak) - streakInDays(a.habit, a.streak);
   const topStreak = habits.map((habit) => ({ habit, streak: currentStreak(habit, today) })).sort(byLength)[0];
   const bestEver = habits.map((habit) => ({ habit, streak: bestStreak(habit) })).sort(byLength)[0];
@@ -164,12 +166,13 @@ export function TodayView() {
 
       {/* Week strip: tap a day to see or fix it */}
       <div className="mt-6">
-        <div className="grid grid-cols-7 gap-2 sm:gap-3" role="group" aria-label="Last 7 days">
+        <div className="grid grid-cols-7 gap-2 sm:gap-3" role="group" aria-label="This week">
           {week.map((key) => {
-            const value = dayProgress(habits, key);
+            const future = key > today;
+            const value = future ? null : dayProgress(habits, key);
             const active = key === selected;
             return (
-              <button key={key} type="button" aria-pressed={active} onClick={() => setPicked(key)} className={`flex flex-col items-center gap-2 rounded-2xl border py-3 transition-colors ${active ? 'border-[color:var(--accent)]/50 bg-[var(--accent-soft)]' : 'border-border bg-card hover:border-[var(--border-strong)]'}`}>
+              <button key={key} type="button" aria-pressed={active} disabled={future} onClick={() => setPicked(key)} className={`flex flex-col items-center gap-2 rounded-2xl border py-3 transition-colors disabled:cursor-default disabled:opacity-45 ${active ? 'border-[color:var(--accent)]/50 bg-[var(--accent-soft)]' : 'border-border bg-card enabled:hover:border-[var(--border-strong)]'}`}>
                 <span className={`text-xs font-semibold uppercase tracking-[0.12em] ${active ? 'text-[var(--accent)]' : 'text-muted-foreground'}`}>{WEEKDAY_NAMES[fromDateKey(key).getDay()].slice(0, 3)}</span>
                 <ProgressRing value={value ?? 0} size={36}>
                   {value === 100 ? <Check className="size-3.5 text-[var(--accent)]" strokeWidth={3} /> : <span className="text-[10px] font-semibold text-muted-foreground">{fromDateKey(key).getDate()}</span>}
