@@ -21,8 +21,15 @@ export type SubscriptionInfo = {
 export const hasAccess = (info: Pick<SubscriptionInfo, 'comped' | 'status'> | null) =>
   Boolean(info && (info.comped || (info.status !== null && ACCESS_STATUSES.includes(info.status))));
 
+/** The query behind loadSubscription, for loading it in a batch with other queries. */
+export const subscriptionQuery = (userId: string) => getDb().select().from(subscription).where(eq(subscription.userId, userId));
+
 export async function loadSubscription(userId: string): Promise<SubscriptionInfo | null> {
-  const [row] = await getDb().select().from(subscription).where(eq(subscription.userId, userId));
+  const [row] = await subscriptionQuery(userId);
+  return toSubscriptionInfo(row);
+}
+
+export function toSubscriptionInfo(row: typeof subscription.$inferSelect | undefined): SubscriptionInfo | null {
   if (!row) return null;
   return {
     comped: row.comped,

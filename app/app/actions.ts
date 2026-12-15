@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { getDb } from '@/lib/db';
@@ -94,22 +94,37 @@ async function ownedHabit(userId: string, habitId: string) {
   if (!owned) throw new Error('Habit not found.');
 }
 
+// Completion and freeze rows carry their owner's user id (set only after an ownership check), so
+// filtering deletes by it is the ownership check and saves a round trip to the database.
+
 export async function setHabitCompletion(habitId: string, date: string, done: boolean) {
   const { user } = await requireSession();
   if (!DATE_PATTERN.test(date)) throw new Error('Invalid date.');
   const db = getDb();
-  await ownedHabit(user.id, habitId);
 
-  if (done) {
-    await db
-      .insert(habitCompletion)
-      .values({ id: randomUUID(), habitId, userId: user.id, date })
-      .onConflictDoNothing();
-    // Doing the habit after all gives the freeze token back.
-    await db.delete(habitFreeze).where(and(eq(habitFreeze.habitId, habitId), eq(habitFreeze.date, date)));
-  } else {
-    await db.delete(habitCompletion).where(and(eq(habitCompletion.habitId, habitId), eq(habitCompletion.date, date)));
+  if (!done) {
+    await db.delete(habitCompletion).where(and(eq(habitCompletion.habitId, habitId), eq(habitCompletion.userId, user.id), eq(habitCompletion.date, date)));
+    refresh();
+    return;
   }
+
+  // One request: the row is only inserted if the habit belongs to this user, and doing the habit
+  // after all gives back a freeze token spent on that day.
+  const [inserted] = await db.batch([
+    db
+      .insert(habitCompletion)
+      .select(
+        db
+          .select({ id: sql<string>`${randomUUID()}`.as('id'), habitId: habit.id, userId: habit.userId, date: sql<string>`${date}`.as('date'), createdAt: sql<Date>`now()`.as('created_at') })
+          .from(habit)
+          .where(and(eq(habit.id, habitId), eq(habit.userId, user.id))),
+      )
+      .onConflictDoNothing()
+      .returning({ id: habitCompletion.id }),
+    db.delete(habitFreeze).where(and(eq(habitFreeze.habitId, habitId), eq(habitFreeze.userId, user.id), eq(habitFreeze.date, date))),
+  ]);
+  // Nothing inserted: either the day was already done (fine) or the habit is not this user's.
+  if (inserted.length === 0) await ownedHabit(user.id, habitId);
   refresh();
 }
 
@@ -118,10 +133,9 @@ export async function setHabitFreeze(habitId: string, date: string, frozen: bool
   const { user } = await requireSession();
   if (!DATE_PATTERN.test(date) || !DATE_PATTERN.test(today)) throw new Error('Invalid date.');
   const db = getDb();
-  await ownedHabit(user.id, habitId);
 
   if (!frozen) {
-    await db.delete(habitFreeze).where(and(eq(habitFreeze.habitId, habitId), eq(habitFreeze.date, date)));
+    await db.delete(habitFreeze).where(and(eq(habitFreeze.habitId, habitId), eq(habitFreeze.userId, user.id), eq(habitFreeze.date, date)));
     refresh();
     return;
   }
