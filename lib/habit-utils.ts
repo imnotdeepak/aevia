@@ -65,22 +65,43 @@ export function fromDateKey(key: string) {
   return new Date(year, month - 1, day);
 }
 
+// Date-key arithmetic runs thousands of times per render, so it works in UTC: calendar dates
+// there have no daylight-saving gaps, and it is several times faster than local Date math.
+const utcDate = (key: string, offset = 0) => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10) + offset));
+const pad = (value: number) => (value < 10 ? `0${value}` : `${value}`);
+
 export function addDays(key: string, amount: number) {
-  const date = fromDateKey(key);
-  date.setDate(date.getDate() + amount);
-  return toDateKey(date);
+  const date = utcDate(key, amount);
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
+
+/** Day of the week for a date key, 0 = Sunday. */
+export const weekday = (key: string) => utcDate(key).getUTCDay();
 
 /** Weekday digits in display order: weeks run Monday to Sunday. */
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 /** The Monday that starts the week containing the given date. */
 export function weekStart(key: string) {
-  return addDays(key, -((fromDateKey(key).getDay() + 6) % 7));
+  return addDays(key, -((weekday(key) + 6) % 7));
 }
 
+// Habit objects are never mutated (changes create a new object), so their date lists can be
+// turned into Sets once and reused across the many lookups the stats below make.
+const completedSets = new WeakMap<HabitData, Set<string>>();
+const frozenSets = new WeakMap<HabitData, Set<string>>();
+
+function cachedSet(cache: WeakMap<HabitData, Set<string>>, habit: HabitData, dates: string[]) {
+  let set = cache.get(habit);
+  if (!set) cache.set(habit, (set = new Set(dates)));
+  return set;
+}
+
+const doneSet = (habit: HabitData) => cachedSet(completedSets, habit, habit.completed);
+const frozenSet = (habit: HabitData) => cachedSet(frozenSets, habit, habit.frozen);
+
 export function isScheduled(habit: Pick<HabitData, 'days'>, key: string) {
-  return habit.days.includes(String(fromDateKey(key).getDay()));
+  return habit.days.includes(String(weekday(key)));
 }
 
 export function normalizeDays(days: string) {
@@ -92,7 +113,7 @@ export const isWeekly = (habit: Pick<HabitData, 'weeklyTarget'>) => habit.weekly
 
 /** Completions in the week (Monday to Sunday) containing the given date. */
 export function weekCount(habit: HabitData, key: string) {
-  const done = new Set(habit.completed);
+  const done = doneSet(habit);
   const start = weekStart(key);
   let count = 0;
   for (let i = 0; i < 7; i++) if (done.has(addDays(start, i))) count++;
@@ -103,8 +124,8 @@ export type HabitState = 'done' | 'frozen' | 'todo' | 'resting';
 
 /** What a habit looks like on a given day: ticked, frozen, still to do, or nothing to do. */
 export function habitState(habit: HabitData, key: string): HabitState {
-  if (habit.completed.includes(key)) return 'done';
-  if (habit.frozen.includes(key)) return 'frozen';
+  if (doneSet(habit).has(key)) return 'done';
+  if (frozenSet(habit).has(key)) return 'frozen';
   if (!isScheduled(habit, key)) return 'resting';
   if (habit.weeklyTarget !== null && weekCount(habit, key) >= habit.weeklyTarget) return 'resting';
   return 'todo';
@@ -123,7 +144,7 @@ export function formatStreak(habit: Pick<HabitData, 'weeklyTarget'>, streak: num
 
 /** Current streak: consecutive scheduled days (or weeks hitting the target) completed, ending now. */
 export function currentStreak(habit: HabitData, today: string) {
-  const done = new Set(habit.completed);
+  const done = doneSet(habit);
 
   if (habit.weeklyTarget !== null) {
     const target = habit.weeklyTarget;
@@ -138,7 +159,7 @@ export function currentStreak(habit: HabitData, today: string) {
     return streak;
   }
 
-  const frozen = new Set(habit.frozen);
+  const frozen = frozenSet(habit);
   let streak = 0;
   let cursor = today;
   // Walk back at most a year; a pending today does not break the streak and frozen days are skipped.
@@ -171,8 +192,8 @@ export function bestStreak(habit: HabitData) {
     return best;
   }
 
-  const done = new Set(dates);
-  const frozen = new Set(habit.frozen);
+  const done = doneSet(habit);
+  const frozen = frozenSet(habit);
   for (let cursor = dates[0]; cursor <= last; cursor = addDays(cursor, 1)) {
     if (!isScheduled(habit, cursor)) continue;
     if (done.has(cursor)) {
@@ -189,7 +210,7 @@ function tally(habits: HabitData[], from: string, to: string) {
   let completed = 0;
 
   for (const habit of habits) {
-    const done = new Set(habit.completed);
+    const done = doneSet(habit);
 
     if (habit.weeklyTarget !== null) {
       const target = habit.weeklyTarget;
@@ -204,7 +225,7 @@ function tally(habits: HabitData[], from: string, to: string) {
       continue;
     }
 
-    const frozen = new Set(habit.frozen);
+    const frozen = frozenSet(habit);
     for (let cursor = from; cursor <= to; cursor = addDays(cursor, 1)) {
       if (cursor < habit.since || !isScheduled(habit, cursor)) continue;
       if (frozen.has(cursor) && !done.has(cursor)) continue;
