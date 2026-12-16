@@ -5,15 +5,14 @@ import { ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react';
 
 import { createTasks } from '@/app/app/task-actions';
 import { useTasks } from '@/components/app-data';
-import { Panel, ProgressRing } from '@/components/dashboard-visuals';
+import { Panel } from '@/components/dashboard-visuals';
 import { useToday } from '@/components/habits/use-habits';
-import { carriedLabel, countStatuses, TaskStatusButton } from '@/components/tasks/task-status';
+import { carriedLabel, countStatuses, TaskRing, TaskStatusButton } from '@/components/tasks/task-status';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useTaskDrag, type DropTarget } from '@/components/tasks/use-task-drag';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
 import { statusInfo, TASK_STATUSES, type TaskData, type TaskStatus } from '@/lib/planner';
 
-const percent = (done: number, total: number) => (total === 0 ? 0 : Math.round((done / total) * 100));
 const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
 const longDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -40,12 +39,11 @@ export function TasksView() {
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(day), i));
   const byDay = new Map(week.map((key) => [key, tasks.filter((item) => item.date === key)]));
   // A task that carried over shows on each day it passed through, but counts once for the week.
-  const weekCounts = countStatuses(week.flatMap((key) => byDay.get(key) ?? []).filter((item) => !item.carriedTo));
-  const weekTotal = weekCounts.todo + weekCounts.doing + weekCounts.done;
+  const weekTasks = week.flatMap((key) => byDay.get(key) ?? []).filter((item) => !item.carriedTo);
+  const weekDone = weekTasks.filter((item) => item.status === 'done').length;
   const target = dragging && rawTarget && !isNoOp(dragging, rawTarget, tasks) ? rawTarget : null;
 
   const list = tasks.filter((item) => item.date === day);
-  const counts = countStatuses(list);
   const previous = tasks.filter((item) => item.date === addDays(day, -1));
   const select = (key: string) => setPicked(key === today ? null : key);
 
@@ -76,7 +74,7 @@ export function TasksView() {
                 <DayBar key={key} date={key} tasks={byDay.get(key) ?? []} selected={key === day} isToday={key === today} onSelect={() => select(key)} />
               ))}
             </div>
-            <div className="text-center"><ProgressRing value={percent(weekCounts.done, weekTotal)} size={140} /><p className="mt-3 text-sm text-muted-foreground">{weekCounts.done} / {weekTotal} done</p></div>
+            <div className="text-center"><TaskRing tasks={weekTasks} size={140} /><p className="mt-3 text-sm text-muted-foreground">{weekDone} / {weekTasks.length} done</p></div>
           </div>
           <Legend className="mt-6" />
         </Panel>
@@ -124,7 +122,7 @@ export function TasksView() {
               {list.length === 0 && previous.length > 0 && (
                 <button type="button" onClick={() => add(previous.map((item) => item.title))} className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
               )}
-              <div className="hidden shrink-0 sm:block"><ProgressRing value={percent(counts.done, list.length)} size={72} /></div>
+              <div className="hidden shrink-0 sm:block"><TaskRing tasks={list} size={72} /></div>
               <div className="flex shrink-0 gap-2 md:hidden">
                 <DayArrow direction="previous" date={addDays(day, -1)} highlight={target?.date === addDays(day, -1)} onClick={() => select(addDays(day, -1))} className="grid" />
                 <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} className="grid" />

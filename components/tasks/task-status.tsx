@@ -2,8 +2,10 @@
 
 import { Check } from 'lucide-react';
 
+import { ProgressRing } from '@/components/dashboard-visuals';
+
 import { fromDateKey } from '@/lib/habit-utils';
-import { nextStatus, statusInfo, type TaskData } from '@/lib/planner';
+import { nextStatus, statusInfo, TASK_STATUSES, type TaskData } from '@/lib/planner';
 
 /** "Moved to Thu": the day a carried-over task went to. */
 export const carriedLabel = (date: string) => `Moved to ${fromDateKey(date).toLocaleDateString(undefined, { weekday: 'short' })}`;
@@ -37,4 +39,16 @@ export function countStatuses(tasks: TaskData[]) {
   const counts = { todo: 0, doing: 0, done: 0 };
   for (const item of tasks) counts[item.status]++;
   return counts;
+}
+
+/**
+ * How far along a set of tasks is: the ring is split green (done), yellow (in progress) and red
+ * (to do) in proportion, like the day bars, with the share done in the middle.
+ */
+export function TaskRing({ tasks, size }: { tasks: TaskData[]; size: number }) {
+  const counts = countStatuses(tasks);
+  const total = tasks.length;
+  const share = (count: number) => (total === 0 ? 0 : (count / total) * 100);
+  const segments = [...TASK_STATUSES].reverse().map((status) => ({ color: status.color, value: share(counts[status.id]) }));
+  return <ProgressRing value={Math.round(share(counts.done))} size={size} segments={segments} />;
 }

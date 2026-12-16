@@ -1,10 +1,25 @@
 import type { ComponentProps, ReactNode } from 'react';
 
 /** `thickness` is the width of the colored ring in pixels; it defaults to a share of the size. */
-export function ProgressRing({ value, size = 112, thickness, children }: { value: number; size?: number; thickness?: number; children?: ReactNode }) {
+/** One colored stretch of a ring, as a percentage of the whole circle. */
+export type RingSegment = { color: string; value: number };
+
+/**
+ * A ring filled to `value` percent in the accent color, or, when `segments` is given, split into
+ * those colored stretches one after another (clockwise from the top).
+ */
+export function ProgressRing({ value, size = 112, thickness, segments, children }: { value: number; size?: number; thickness?: number; segments?: RingSegment[]; children?: ReactNode }) {
   const inner = size - 2 * (thickness ?? Math.round(size * 0.12));
+  const stops: string[] = [];
+  let at = 0;
+  for (const { color, value: share } of segments ?? [{ color: 'var(--accent)', value }]) {
+    if (share <= 0) continue;
+    stops.push(`${color} ${at}% ${at + share}%`);
+    at += share;
+  }
+  stops.push(`var(--surface-elevated) ${at}% 100%`);
   return (
-    <div className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: `conic-gradient(var(--accent) 0 ${value}%, var(--surface-elevated) ${value}% 100%)` }}>
+    <div className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: `conic-gradient(${stops.join(', ')})` }}>
       <div className="grid place-items-center rounded-full bg-card" style={{ width: inner, height: inner }}>
         {children ?? <span className="text-xl font-semibold">{value}%</span>}
       </div>
