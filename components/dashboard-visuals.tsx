@@ -1,26 +1,35 @@
 import type { ComponentProps, ReactNode } from 'react';
 
-/** `thickness` is the width of the colored ring in pixels; it defaults to a share of the size. */
 /** One colored stretch of a ring, as a percentage of the whole circle. */
 export type RingSegment = { color: string; value: number };
 
 /**
  * A ring filled to `value` percent in the accent color, or, when `segments` is given, split into
- * those colored stretches one after another (clockwise from the top).
+ * those colored stretches one after another (clockwise from the top). `thickness` is the width of
+ * the ring in pixels; it defaults to a share of the size. Drawn as SVG strokes so the edges stay
+ * smooth however thin the ring is.
  */
 export function ProgressRing({ value, size = 112, thickness, segments, children }: { value: number; size?: number; thickness?: number; segments?: RingSegment[]; children?: ReactNode }) {
-  const inner = size - 2 * (thickness ?? Math.round(size * 0.12));
-  const stops: string[] = [];
+  const stroke = thickness ?? Math.round(size * 0.12);
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const arcs: { color: string; start: number; length: number }[] = [];
   let at = 0;
-  for (const { color, value: share } of segments ?? [{ color: 'var(--accent)', value }]) {
-    if (share <= 0) continue;
-    stops.push(`${color} ${at}% ${at + share}%`);
+  for (const segment of segments ?? [{ color: 'var(--accent)', value }]) {
+    const share = Math.min(Math.max(segment.value, 0), 100 - at);
+    if (share > 0) arcs.push({ color: segment.color, start: (at / 100) * circumference, length: (share / 100) * circumference });
     at += share;
   }
-  stops.push(`var(--surface-elevated) ${at}% 100%`);
+  const circle = { cx: size / 2, cy: size / 2, r: radius, fill: 'none', strokeWidth: stroke };
   return (
-    <div className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: `conic-gradient(${stops.join(', ')})` }}>
-      <div className="grid place-items-center rounded-full bg-card" style={{ width: inner, height: inner }}>
+    <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle {...circle} stroke="var(--surface-elevated)" />
+        {arcs.map((arc, index) => (
+          <circle key={index} {...circle} stroke={arc.color} strokeDasharray={`${arc.length} ${circumference}`} strokeDashoffset={-arc.start} />
+        ))}
+      </svg>
+      <div className="relative grid place-items-center" style={{ width: size - 2 * stroke }}>
         {children ?? <span className="text-xl font-semibold">{value}%</span>}
       </div>
     </div>
