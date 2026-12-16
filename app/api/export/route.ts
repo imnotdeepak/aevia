@@ -41,7 +41,7 @@ export async function GET() {
         completedOn: datesFor(completions, row.id),
         frozenOn: datesFor(freezes, row.id),
       })),
-    tasks: tasks.map((row) => ({ title: row.title, date: row.date, status: row.status })),
+    tasks: tasks.map((row) => ({ title: row.title, date: row.date, status: row.status, carriedTo: row.carriedTo })),
     appearance: settings[0] ? { accent: settings[0].accent, background: settings[0].background, text: settings[0].foreground } : null,
     agreedTo: agreements.map((row) => ({ document: row.document, version: row.version, acceptedAt: row.acceptedAt })),
     // Payment card details are held by Stripe, not by Aevia.

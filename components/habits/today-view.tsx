@@ -11,7 +11,7 @@ import { ProgressRing } from '@/components/dashboard-visuals';
 import { HabitDialog } from '@/components/habits/habit-dialog';
 import { useHabitActions } from '@/components/habits/use-habit-actions';
 import { useToday } from '@/components/habits/use-habits';
-import { TaskStatusButton } from '@/components/tasks/task-status';
+import { carriedLabel, TaskStatusButton } from '@/components/tasks/task-status';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import {
   ALL_DAYS,
@@ -285,9 +285,10 @@ export function TodayView() {
             ) : (
               <ul className="mt-4 grid gap-2">
                 {[...openTasks, ...doneTasks].map((item) => (
-                  <li key={item.id} className="group flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card pl-4 pr-2">
+                  <li key={item.id} className={`group flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card pl-4 pr-2 ${item.carriedTo ? 'opacity-60' : ''}`}>
                     <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
                     <span className={`flex-1 py-3 break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                    {item.carriedTo && <span className="shrink-0 text-xs text-muted-foreground">{carriedLabel(item.carriedTo)}</span>}
                     <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
                   </li>
                 ))}

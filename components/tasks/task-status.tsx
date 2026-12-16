@@ -2,21 +2,29 @@
 
 import { Check } from 'lucide-react';
 
+import { fromDateKey } from '@/lib/habit-utils';
 import { nextStatus, statusInfo, type TaskData } from '@/lib/planner';
 
-/** The colored box in front of a task: red to do, yellow in progress, green done. Tapping moves it on. */
+/** "Moved to Thu": the day a carried-over task went to. */
+export const carriedLabel = (date: string) => `Moved to ${fromDateKey(date).toLocaleDateString(undefined, { weekday: 'short' })}`;
+
+/**
+ * The colored circle in front of a task: red to do, yellow in progress, green done. Tapping moves
+ * it on. A task that carried over to a later day keeps its color here but can no longer change.
+ */
 export function TaskStatusButton({ item, onCycle }: { item: TaskData; onCycle: () => void }) {
   const current = statusInfo(item.status);
   const next = statusInfo(nextStatus(item.status));
+  const label = item.carriedTo ? `${item.title}: ${current.title}. ${carriedLabel(item.carriedTo)}` : `${item.title}: ${current.title}. Mark as ${next.title.toLowerCase()}`;
   return (
     <button
       type="button"
-      disabled={item.id.startsWith('tmp-')}
+      disabled={item.id.startsWith('tmp-') || Boolean(item.carriedTo)}
       onClick={onCycle}
-      aria-label={`${item.title}: ${current.title}. Mark as ${next.title.toLowerCase()}`}
-      title={`${current.title}. Tap for ${next.title.toLowerCase()}`}
-      className="grid size-6 shrink-0 place-items-center rounded-md border-2 text-white transition-colors"
-      style={{ borderColor: current.color, background: item.status === 'todo' ? `color-mix(in srgb, ${current.color} 14%, transparent)` : current.color }}
+      aria-label={label}
+      title={item.carriedTo ? carriedLabel(item.carriedTo) : `${current.title}. Tap for ${next.title.toLowerCase()}`}
+      className="grid size-6 shrink-0 place-items-center rounded-full text-white transition-colors"
+      style={{ background: current.color }}
     >
       {item.status === 'done' && <Check className="size-4" strokeWidth={3} />}
       {item.status === 'doing' && <span className="h-0.5 w-2.5 rounded-full bg-white" />}

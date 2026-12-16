@@ -174,12 +174,15 @@ export const task = pgTable(
     title: text('title').notNull(),
     // Local calendar date the task is planned for, YYYY-MM-DD.
     date: text('date').notNull(),
-    // todo, doing or done (see TASK_STATUSES in lib/planner.ts). Unfinished tasks carry over to the next day.
+    // todo, doing or done (see TASK_STATUSES in lib/planner.ts). Unfinished tasks carry over to the next day (see carriedTo).
     status: text('status').notNull().default('todo'),
     // Legacy: replaced by status and by the board being folded into tasks. No longer read or written;
     // kept until the version that stopped using them is live everywhere, then they can be dropped.
     done: boolean('done').notNull().default(false),
     cardId: text('card_id').references(() => boardCard.id, { onDelete: 'set null' }),
+    // Set on an unfinished task once a copy of it has carried over to a later day (that day's date).
+    // The original stays on its own day, read-only, as a record of what was left.
+    carriedTo: text('carried_to'),
     // Order within the day. New tasks use a timestamp so they sort last; moves renumber the day from 0.
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at').notNull().defaultNow(),

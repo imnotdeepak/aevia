@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { getDb } from '@/lib/db';
@@ -46,13 +46,15 @@ export async function setTaskStatus(id: string, status: TaskStatus) {
   await getDb()
     .update(task)
     .set({ status })
-    .where(and(eq(task.id, id), eq(task.userId, user.id)));
+    // A task that carried over is a record of its day; its copy is the one that changes.
+    .where(and(eq(task.id, id), eq(task.userId, user.id), isNull(task.carriedTo)));
   refresh();
 }
 
 /**
  * Carry unfinished tasks (to do or in progress) from earlier days over to `today`, the user's
- * local date, after the tasks already there.
+ * local date, after the tasks already there. Each one is copied onto today and the original stays
+ * on its own day, marked with the day it went to, so past days still show what was left.
  */
 export async function carryOverTasks(today: string) {
   const { user } = await requireSession();
@@ -60,10 +62,18 @@ export async function carryOverTasks(today: string) {
   // The browser reports its own date; a clock that is far off must not push tasks into the future.
   const skew = Math.abs(fromDateKey(today).getTime() - fromDateKey(toDateKey(new Date())).getTime()) / 86_400_000;
   if (skew > 2) return;
-  await getDb()
-    .update(task)
-    .set({ date: today, position: lastPosition() })
-    .where(and(eq(task.userId, user.id), lt(task.date, today), ne(task.status, 'done')));
+  // One statement, so marking the originals and adding the copies happen together. A second
+  // request racing this one waits on the same rows, then finds them already marked and copies nothing.
+  await getDb().execute(sql`
+    with carried as (
+      update task set carried_to = ${today}
+      where user_id = ${user.id} and date < ${today} and status <> 'done' and carried_to is null
+      returning title, status, date, position, created_at
+    )
+    insert into task (id, user_id, title, date, status, position)
+    select gen_random_uuid()::text, ${user.id}, title, ${today}, status,
+      ${lastPosition()} + row_number() over (order by date, position, created_at)::int
+    from carried`);
   refresh();
 }
 
@@ -77,11 +87,16 @@ export async function moveTask(id: string, date: string, beforeId: string | null
   if (status !== undefined && !isTaskStatus(status)) throw new Error('Unknown task state.');
   const db = getDb();
 
-  const others = await db
-    .select({ id: task.id })
-    .from(task)
-    .where(and(eq(task.userId, user.id), eq(task.date, date), ne(task.id, id)))
-    .orderBy(asc(task.position), asc(task.createdAt));
+  const [[moving], others] = await db.batch([
+    db.select({ carriedTo: task.carriedTo }).from(task).where(and(eq(task.id, id), eq(task.userId, user.id))),
+    db
+      .select({ id: task.id })
+      .from(task)
+      .where(and(eq(task.userId, user.id), eq(task.date, date), ne(task.id, id)))
+      .orderBy(asc(task.position), asc(task.createdAt)),
+  ]);
+  if (!moving) throw new Error('That task no longer exists.');
+  if (moving.carriedTo) throw new Error('That task already moved on. Change its copy instead.');
 
   const order = others.map((row) => row.id);
   const index = beforeId ? order.indexOf(beforeId) : -1;

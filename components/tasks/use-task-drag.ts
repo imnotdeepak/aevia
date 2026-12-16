@@ -115,7 +115,7 @@ export function useTaskDrag(onDrop: (task: TaskData, target: DropTarget) => void
     'data-task-date': task.date,
     onPointerDown: (event: React.PointerEvent) => {
       // Buttons and fields inside the row keep working; only the row itself starts a drag.
-      if (task.id.startsWith('tmp-') || event.button !== 0 || (event.target as HTMLElement).closest('button, input, select, a')) return;
+      if (task.id.startsWith('tmp-') || task.carriedTo || event.button !== 0 || (event.target as HTMLElement).closest('button, input, select, a')) return;
       const start = { task, pointerId: event.pointerId, touch: event.pointerType === 'touch', x: event.clientX, y: event.clientY };
       press.current = start;
       if (start.touch) timer.current = setTimeout(() => press.current === start && begin(start), LONG_PRESS_MS);

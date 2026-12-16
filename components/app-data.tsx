@@ -32,17 +32,18 @@ function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
       return [...rest.slice(0, index), moved, ...rest.slice(index)];
     }
     case 'carry-over': {
-      // Unfinished tasks from earlier days join the end of today, keeping their order.
-      const carried = tasks.filter((item) => isLeftOver(item, change.today)).map((item) => ({ ...item, date: change.today }));
-      return [...tasks.filter((item) => !isLeftOver(item, change.today)), ...carried];
+      // Unfinished tasks from earlier days are copied onto the end of today, keeping their order,
+      // and the originals stay on their own days marked as carried.
+      const copies = tasks.filter((item) => isLeftOver(item, change.today)).map((item) => ({ ...item, id: `tmp-${item.id}`, date: change.today, carriedTo: null }));
+      return [...tasks.map((item) => (isLeftOver(item, change.today) ? { ...item, carriedTo: change.today } : item)), ...copies];
     }
     case 'delete':
       return tasks.filter((item) => item.id !== change.id);
   }
 }
 
-/** A task from an earlier day that was never finished. */
-const isLeftOver = (item: TaskData, today: string) => item.date < today && item.status !== 'done' && !item.id.startsWith('tmp-');
+/** A task from an earlier day that was never finished and has not carried over yet. */
+const isLeftOver = (item: TaskData, today: string) => item.date < today && item.status !== 'done' && !item.carriedTo && !item.id.startsWith('tmp-');
 
 type AppData = {
   userName: string;
@@ -62,7 +63,7 @@ export function AppDataProvider({ userName, habits, tasks, children }: { userNam
   return <AppDataContext value={value}>{children}</AppDataContext>;
 }
 
-/** Moves unfinished tasks from earlier days onto today, once per day (also when the date changes while open). */
+/** Copies unfinished tasks from earlier days onto today, once per day (also when the date changes while open). */
 function useCarryOver({ items, run }: AppData['tasks']) {
   const today = useToday();
   const tried = useRef<string | null>(null);

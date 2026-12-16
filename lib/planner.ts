@@ -14,5 +14,8 @@ export const statusInfo = (status: TaskStatus) => TASK_STATUSES.find((item) => i
 /** The state a tap moves a task to: to do, then in progress, then done, then back to to do. */
 export const nextStatus = (status: TaskStatus): TaskStatus => TASK_STATUSES[(TASK_STATUSES.findIndex((item) => item.id === status) + 1) % TASK_STATUSES.length].id;
 
-/** A task for one day. Unfinished tasks (to do or in progress) carry over to the next day. */
-export type TaskData = { id: string; title: string; date: string; status: TaskStatus };
+/**
+ * A task for one day. Unfinished tasks (to do or in progress) carry over to the next day as a copy;
+ * the original keeps its place on its own day, read-only, with `carriedTo` set to the day it went to.
+ */
+export type TaskData = { id: string; title: string; date: string; status: TaskStatus; carriedTo?: string | null };

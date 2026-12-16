@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, gte, isNotNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
@@ -92,10 +92,10 @@ export async function loadDashboard(userId: string) {
     completionsQuery(userId, since),
     freezesQuery(userId, since),
     db
-      .select({ id: task.id, title: task.title, date: task.date, status: task.status })
+      .select({ id: task.id, title: task.title, date: task.date, status: task.status, carriedTo: task.carriedTo })
       .from(task)
       // Unfinished tasks are loaded however old they are, so they can still be carried over.
-      .where(and(eq(task.userId, userId), or(gte(task.date, since), ne(task.status, 'done'))))
+      .where(and(eq(task.userId, userId), or(gte(task.date, since), and(ne(task.status, 'done'), isNull(task.carriedTo)))))
       .orderBy(asc(task.position), asc(task.createdAt)),
     db.select().from(userSettings).where(eq(userSettings.userId, userId)),
     subscriptionQuery(userId),

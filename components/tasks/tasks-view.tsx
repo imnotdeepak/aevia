@@ -7,7 +7,7 @@ import { createTasks } from '@/app/app/task-actions';
 import { useTasks } from '@/components/app-data';
 import { Panel, ProgressRing } from '@/components/dashboard-visuals';
 import { useToday } from '@/components/habits/use-habits';
-import { countStatuses, TaskStatusButton } from '@/components/tasks/task-status';
+import { carriedLabel, countStatuses, TaskStatusButton } from '@/components/tasks/task-status';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useTaskDrag, type DropTarget } from '@/components/tasks/use-task-drag';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
@@ -39,7 +39,8 @@ export function TasksView() {
   const day = picked ?? today;
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(day), i));
   const byDay = new Map(week.map((key) => [key, tasks.filter((item) => item.date === key)]));
-  const weekCounts = countStatuses(week.flatMap((key) => byDay.get(key) ?? []));
+  // A task that carried over shows on each day it passed through, but counts once for the week.
+  const weekCounts = countStatuses(week.flatMap((key) => byDay.get(key) ?? []).filter((item) => !item.carriedTo));
   const weekTotal = weekCounts.todo + weekCounts.doing + weekCounts.done;
   const target = dragging && rawTarget && !isNoOp(dragging, rawTarget, tasks) ? rawTarget : null;
 
@@ -156,11 +157,14 @@ export function TasksView() {
                         {here?.beforeId === item.id && <li aria-hidden><DropLine color={status.color} /></li>}
                         <li
                           {...handle(item)}
-                          className={`group flex min-h-12 touch-manipulation select-none items-center gap-3 rounded-2xl border border-x-4 bg-card pl-3 pr-1 [-webkit-touch-callout:none] ${dragging?.id === item.id ? 'shadow-xl' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                          className={`group flex min-h-12 touch-manipulation select-none items-center gap-3 rounded-2xl border border-x-4 bg-card pl-3 pr-1 [-webkit-touch-callout:none] ${dragging?.id === item.id ? 'shadow-xl' : ''} ${item.carriedTo ? 'opacity-60' : item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
                           style={{ ...handle(item).style, borderColor: `color-mix(in srgb, ${status.color} 22%, transparent)`, borderLeftColor: status.color, borderRightColor: status.color }}
                         >
                           <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
                           <span className={`flex-1 py-2 text-sm break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                          {item.carriedTo && (
+                            <button type="button" onClick={() => item.carriedTo && select(item.carriedTo)} className="shrink-0 rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">{carriedLabel(item.carriedTo)}</button>
+                          )}
                           <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
                         </li>
                       </Fragment>
@@ -173,7 +177,7 @@ export function TasksView() {
               );
             })}
           </div>
-          <p className="mt-4 text-center text-xs text-muted-foreground">Drag a task between columns, or onto an arrow to move it a day. On touch screens, press and hold first.</p>
+          <p className="mt-4 text-center text-xs text-muted-foreground">Drag a task between columns, or onto an arrow to move it a day. On touch screens, press and hold first. Unfinished tasks also stay on the day they were left.</p>
         </Panel>
 
         <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} className="hidden md:grid" />
