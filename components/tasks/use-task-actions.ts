@@ -22,20 +22,29 @@ export function useTaskActions() {
     notify(`${STATUS_MESSAGE[status]} "${item.title}"`, () => setStatus(item, item.status));
   };
 
-  const moveTo = (item: TaskData, date: string, beforeId: string | null) => run({ type: 'move', id: item.id, date, beforeId }, () => moveTask(item.id, date, beforeId));
+  const moveTo = (item: TaskData, date: string, status: TaskStatus, beforeId: string | null) =>
+    run({ type: 'move', id: item.id, date, status, beforeId }, () => moveTask(item.id, date, beforeId, status));
 
-  /** Move a task to a spot in a day: before `beforeId`, or at the end of the day when that is null. */
-  const moveTaskTo = (item: TaskData, date: string, beforeId: string | null) => {
+  /**
+   * Move a task to a spot: into `date`, before `beforeId` (or at the end of the day when null), and
+   * into the `status` column when given.
+   */
+  const moveTaskTo = (item: TaskData, date: string, beforeId: string | null, status: TaskStatus = item.status) => {
     // Where it was, so Undo can put it back in the same spot.
     const day = items.filter((entry) => entry.date === item.date);
     const followedBy = day[day.findIndex((entry) => entry.id === item.id) + 1]?.id ?? null;
-    if (date === item.date && (beforeId === item.id || beforeId === followedBy)) return;
+    const column = day.filter((entry) => entry.status === item.status);
+    const nextInColumn = column[column.findIndex((entry) => entry.id === item.id) + 1]?.id ?? null;
+    if (date === item.date && status === item.status && (beforeId === item.id || beforeId === followedBy || beforeId === nextInColumn)) return;
 
-    moveTo(item, date, beforeId);
-    // Reordering within a day needs no message; moving to another day does.
+    moveTo(item, date, status, beforeId);
+    const undo = () => moveTo(item, item.date, item.status, followedBy);
+    // Reordering within a column needs no message; a new day or a new state does.
     if (date !== item.date) {
       const label = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-      notify(`Moved "${item.title}" to ${label}`, () => moveTo(item, item.date, followedBy));
+      notify(`Moved "${item.title}" to ${label}`, undo);
+    } else if (status !== item.status) {
+      notify(`${STATUS_MESSAGE[status]} "${item.title}"`, undo);
     }
   };
 

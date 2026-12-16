@@ -11,7 +11,7 @@ import type { TaskData, TaskStatus } from '@/lib/planner';
 export type TaskChange =
   | { type: 'add'; tasks: TaskData[] }
   | { type: 'status'; id: string; status: TaskStatus }
-  | { type: 'move'; id: string; date: string; beforeId: string | null }
+  | { type: 'move'; id: string; date: string; status: TaskStatus; beforeId: string | null }
   | { type: 'carry-over'; today: string }
   | { type: 'delete'; id: string };
 
@@ -26,7 +26,7 @@ function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
       const moving = tasks.find((item) => item.id === change.id);
       if (!moving) return tasks;
       const rest = tasks.filter((item) => item.id !== change.id);
-      const moved = { ...moving, date: change.date };
+      const moved = { ...moving, date: change.date, status: change.status };
       const before = change.beforeId ? rest.findIndex((item) => item.id === change.beforeId) : -1;
       const index = before !== -1 ? before : rest.findLastIndex((item) => item.date === change.date) + 1;
       return [...rest.slice(0, index), moved, ...rest.slice(index)];

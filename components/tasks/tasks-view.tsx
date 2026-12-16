@@ -11,7 +11,7 @@ import { countStatuses, TaskStatusButton } from '@/components/tasks/task-status'
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useTaskDrag, type DropTarget } from '@/components/tasks/use-task-drag';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
-import { statusInfo, TASK_STATUSES, type TaskData } from '@/lib/planner';
+import { statusInfo, TASK_STATUSES, type TaskData, type TaskStatus } from '@/lib/planner';
 
 const percent = (done: number, total: number) => (total === 0 ? 0 : Math.round((done / total) * 100));
 const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
@@ -19,10 +19,10 @@ const longDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined,
 
 /** True when dropping would leave the task exactly where it already is. */
 function isNoOp(task: TaskData, target: DropTarget, tasks: TaskData[]) {
-  if (target.date !== task.date) return false;
+  if (target.date !== task.date || (target.status ?? task.status) !== task.status) return false;
   if (target.beforeId === task.id) return true;
-  const day = tasks.filter((item) => item.date === task.date);
-  const next = day[day.findIndex((item) => item.id === task.id) + 1];
+  const column = tasks.filter((item) => item.date === task.date && item.status === task.status);
+  const next = column[column.findIndex((item) => item.id === task.id) + 1];
   return (next?.id ?? null) === target.beforeId;
 }
 
@@ -32,7 +32,7 @@ export function TasksView() {
   const { items: tasks, error, clearError, run } = useTasks();
   const { cycleTask, moveTaskTo, removeTask } = useTaskActions();
   const [picked, setPicked] = useState<string | null>(null);
-  const { dragging, target: rawTarget, handle } = useTaskDrag((task, target) => moveTaskTo(task, target.date, target.beforeId));
+  const { dragging, target: rawTarget, handle } = useTaskDrag((task, target) => moveTaskTo(task, target.date, target.beforeId, target.status));
 
   if (!today) return <div className="h-96 animate-pulse rounded-[1.85rem] bg-card" aria-busy="true" aria-label="Loading" />;
 
@@ -48,13 +48,11 @@ export function TasksView() {
   const previous = tasks.filter((item) => item.date === addDays(day, -1));
   const select = (key: string) => setPicked(key === today ? null : key);
 
-  const add = (titles: string[]) => {
-    const entries = titles.map((title) => ({ title: title.trim(), date: day, status: 'todo' as const })).filter((entry) => entry.title);
+  const add = (titles: string[], status: TaskStatus = 'todo') => {
+    const entries = titles.map((title) => ({ title: title.trim(), date: day, status })).filter((entry) => entry.title);
     if (entries.length === 0) return;
     run({ type: 'add', tasks: entries.map((entry) => ({ id: `tmp-${crypto.randomUUID()}`, ...entry })) }, () => createTasks(entries));
   };
-
-  const dropLine = <li aria-hidden className="h-0.5 rounded-full bg-[var(--accent)]" />;
 
   return (
     <div className="space-y-5 pb-8">
@@ -111,48 +109,74 @@ export function TasksView() {
         </p>
       )}
 
-      <div className="mx-auto grid max-w-3xl grid-cols-[auto_minmax(0,1fr)_auto] gap-2 sm:gap-4">
-        <DayArrow direction="previous" date={addDays(day, -1)} highlight={target?.date === addDays(day, -1)} onClick={() => select(addDays(day, -1))} />
+      {/* Arrows sit beside the card on wide screens; on phones, where the columns stack, they sit beside the title. */}
+      <div className="md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4">
+        <DayArrow direction="previous" date={addDays(day, -1)} highlight={target?.date === addDays(day, -1)} onClick={() => select(addDays(day, -1))} className="hidden md:grid" />
 
-        <Panel aria-label={longDate(day)} data-drop-date={day} className={`min-h-[420px] p-4 sm:p-7 ${day === today ? 'border-[color:var(--accent)]/60' : ''}`}>
+        <Panel aria-label={longDate(day)} data-drop-date={day} className={`p-4 sm:p-7 ${day === today ? 'border-[color:var(--accent)]/60' : ''}`}>
           <div className="flex items-center justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[.16em] text-[var(--accent)]">{day === today ? 'Today' : day < today ? 'Past day' : 'Coming up'}</p>
               <h2 className="mt-1 text-xl font-semibold tracking-[-0.03em] sm:text-2xl">{longDate(day)}</h2>
-              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                {list.length === 0 ? 'No tasks yet' : TASK_STATUSES.map((status) => (
-                  <span key={status.id} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: status.color }} aria-hidden />{counts[status.id]} {status.title.toLowerCase()}</span>
-                ))}
-              </p>
             </div>
-            <div className="hidden shrink-0 sm:block"><ProgressRing value={percent(counts.done, list.length)} size={72} /></div>
+            <div className="flex items-center gap-4">
+              {list.length === 0 && previous.length > 0 && (
+                <button type="button" onClick={() => add(previous.map((item) => item.title))} className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
+              )}
+              <div className="hidden shrink-0 sm:block"><ProgressRing value={percent(counts.done, list.length)} size={72} /></div>
+              <div className="flex shrink-0 gap-2 md:hidden">
+                <DayArrow direction="previous" date={addDays(day, -1)} highlight={target?.date === addDays(day, -1)} onClick={() => select(addDays(day, -1))} className="grid" />
+                <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} className="grid" />
+              </div>
+            </div>
           </div>
 
-          <ul className="mt-6 space-y-2">
-            {list.map((item) => (
-              <Fragment key={item.id}>
-                {target?.date === day && target.beforeId === item.id && dropLine}
-                <li
-                  {...handle(item)}
-                  className={`group flex min-h-12 touch-manipulation select-none items-center gap-3 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1 [-webkit-touch-callout:none] ${dragging?.id === item.id ? 'bg-card shadow-xl ring-1 ring-[var(--border-strong)]' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
+          <div className="mt-6 grid items-start gap-4 md:grid-cols-3">
+            {TASK_STATUSES.map((status) => {
+              const column = list.filter((item) => item.status === status.id);
+              const here = target?.date === day && (target.status ?? dragging?.status) === status.id ? target : null;
+              return (
+                <section
+                  key={status.id}
+                  aria-label={status.title}
+                  data-drop-status={status.id}
+                  className="rounded-[1.5rem] border p-3 transition-colors"
+                  style={{ background: `color-mix(in srgb, ${status.color} 4%, var(--card))`, borderColor: `color-mix(in srgb, ${status.color} ${here ? 60 : 20}%, transparent)` }}
                 >
-                  <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
-                  <span className={`flex-1 py-2 break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
-                  <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
-                </li>
-              </Fragment>
-            ))}
-            {target?.date === day && target.beforeId === null && dropLine}
-          </ul>
-
-          <AddTask onAdd={(title) => add([title])} />
-          {list.length === 0 && previous.length > 0 && (
-            <button type="button" onClick={() => add(previous.map((item) => item.title))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
-          )}
-          {list.length > 1 && <p className="mt-4 text-center text-xs text-muted-foreground">Drag a task to reorder it, or onto an arrow to move it a day. On touch screens, press and hold first.</p>}
+                  <div className="flex items-center justify-between px-2 py-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[.14em]" style={{ color: status.color }}>
+                      <span className="size-2.5 rounded-full" style={{ background: status.color }} aria-hidden />
+                      {status.title}
+                    </h3>
+                    <span className="rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: `color-mix(in srgb, ${status.color} 14%, transparent)`, color: status.color }}>{column.length}</span>
+                  </div>
+                  <ul className="mt-1 grid min-h-16 gap-2">
+                    {column.map((item) => (
+                      <Fragment key={item.id}>
+                        {here?.beforeId === item.id && <li aria-hidden><DropLine color={status.color} /></li>}
+                        <li
+                          {...handle(item)}
+                          className={`group flex min-h-12 touch-manipulation select-none items-center gap-3 rounded-2xl border border-x-4 bg-card pl-3 pr-1 [-webkit-touch-callout:none] ${dragging?.id === item.id ? 'shadow-xl' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                          style={{ ...handle(item).style, borderColor: `color-mix(in srgb, ${status.color} 22%, transparent)`, borderLeftColor: status.color, borderRightColor: status.color }}
+                        >
+                          <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
+                          <span className={`flex-1 py-2 text-sm break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                          <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
+                        </li>
+                      </Fragment>
+                    ))}
+                    {here && here.beforeId === null && <li aria-hidden><DropLine color={status.color} /></li>}
+                    {column.length === 0 && !dragging && <li className="px-2 py-3 text-center text-xs text-muted-foreground">Nothing here</li>}
+                  </ul>
+                  <AddTask onAdd={(title) => add([title], status.id)} />
+                </section>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-center text-xs text-muted-foreground">Drag a task between columns, or onto an arrow to move it a day. On touch screens, press and hold first.</p>
         </Panel>
 
-        <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} />
+        <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} className="hidden md:grid" />
       </div>
     </div>
   );
@@ -187,21 +211,23 @@ function Legend({ className = '' }: { className?: string }) {
   );
 }
 
+function DropLine({ color }: { color: string }) {
+  return <span aria-hidden className="block h-0.5 rounded-full" style={{ background: color }} />;
+}
+
 /** The buttons beside the day card. They go back or forward a day, and take a dragged task with them. */
-function DayArrow({ direction, date, highlight, onClick }: { direction: 'previous' | 'next'; date: string; highlight: boolean; onClick: () => void }) {
+function DayArrow({ direction, date, highlight, onClick, className }: { direction: 'previous' | 'next'; date: string; highlight: boolean; onClick: () => void; className: string }) {
   const Icon = direction === 'previous' ? ChevronLeft : ChevronRight;
   return (
-    <div className="relative">
-      <button
-        type="button"
-        data-drop-date={date}
-        onClick={onClick}
-        aria-label={`${direction === 'previous' ? 'Previous' : 'Next'} day, ${longDate(date)}`}
-        className={`sticky top-[40vh] mt-24 grid size-10 place-items-center rounded-full border transition-colors sm:size-12 ${highlight ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-border bg-card hover:border-[var(--border-strong)]'}`}
-      >
-        <Icon />
-      </button>
-    </div>
+    <button
+      type="button"
+      data-drop-date={date}
+      onClick={onClick}
+      aria-label={`${direction === 'previous' ? 'Previous' : 'Next'} day, ${longDate(date)}`}
+      className={`${className} size-11 place-items-center rounded-full border transition-colors md:size-12 ${highlight ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-border bg-card hover:border-[var(--border-strong)]'}`}
+    >
+      <Icon />
+    </button>
   );
 }
 
@@ -209,7 +235,7 @@ function AddTask({ onAdd }: { onAdd: (title: string) => void }) {
   const [value, setValue] = useState('');
   return (
     <form
-      className="mt-3 flex h-12 items-center gap-2 rounded-2xl border border-dashed border-border px-4 text-sm focus-within:border-[var(--accent)]"
+      className="mt-2 flex h-11 items-center gap-2 rounded-2xl border border-dashed border-border px-3 text-sm focus-within:border-[var(--accent)]"
       onSubmit={(event) => {
         event.preventDefault();
         onAdd(value);

@@ -67,10 +67,14 @@ export async function carryOverTasks(today: string) {
   refresh();
 }
 
-/** Move a task into a day, placing it before `beforeId` or at the end of the day when that is null. */
-export async function moveTask(id: string, date: string, beforeId: string | null) {
+/**
+ * Move a task into a day, placing it before `beforeId` or at the end of the day when that is null,
+ * and give it `status` when one is passed (dragging it into another column).
+ */
+export async function moveTask(id: string, date: string, beforeId: string | null, status?: TaskStatus) {
   const { user } = await requireSession();
   checkDate(date);
+  if (status !== undefined && !isTaskStatus(status)) throw new Error('Unknown task state.');
   const db = getDb();
 
   const others = await db
@@ -87,7 +91,7 @@ export async function moveTask(id: string, date: string, beforeId: string | null
   const [first, ...rest] = order.map((taskId, position) =>
     db
       .update(task)
-      .set(taskId === id ? { date, position } : { position })
+      .set(taskId === id ? { date, position, ...(status ? { status } : {}) } : { position })
       .where(and(eq(task.id, taskId), eq(task.userId, user.id))),
   );
   await db.batch([first, ...rest]);

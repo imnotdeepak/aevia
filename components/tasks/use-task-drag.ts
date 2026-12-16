@@ -2,10 +2,13 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import type { TaskData } from '@/lib/planner';
+import { isTaskStatus, type TaskData, type TaskStatus } from '@/lib/planner';
 
-/** Where a dragged task would land: before `beforeId` in `date`, or at the end of that day when null. */
-export type DropTarget = { date: string; beforeId: string | null };
+/**
+ * Where a dragged task would land: in `date`, before `beforeId` (or at the end when null), and in the
+ * `status` column when dropped on one (otherwise the task keeps its state).
+ */
+export type DropTarget = { date: string; beforeId: string | null; status?: TaskStatus };
 
 type Press = { task: TaskData; pointerId: number; touch: boolean; x: number; y: number };
 type Drag = { task: TaskData; dx: number; dy: number; target: DropTarget | null };
@@ -17,15 +20,17 @@ const TOUCH_SLOP = 8;
 /** The drop target under a point, found through data attributes on the page. */
 function targetAt(x: number, y: number): DropTarget | null {
   const element = document.elementFromPoint(x, y);
+  const column = element?.closest<HTMLElement>('[data-drop-status]')?.dataset.dropStatus;
+  const status = isTaskStatus(column) ? column : undefined;
   const row = element?.closest<HTMLElement>('[data-task-id]');
   if (row?.dataset.taskId && row.dataset.taskDate) {
     const box = row.getBoundingClientRect();
-    if (y < box.top + box.height / 2) return { date: row.dataset.taskDate, beforeId: row.dataset.taskId };
+    if (y < box.top + box.height / 2) return { date: row.dataset.taskDate, beforeId: row.dataset.taskId, status };
     const rows = Array.from(row.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-task-id]') ?? []);
-    return { date: row.dataset.taskDate, beforeId: rows[rows.indexOf(row) + 1]?.dataset.taskId ?? null };
+    return { date: row.dataset.taskDate, beforeId: rows[rows.indexOf(row) + 1]?.dataset.taskId ?? null, status };
   }
   const day = element?.closest<HTMLElement>('[data-drop-date]');
-  return day?.dataset.dropDate ? { date: day.dataset.dropDate, beforeId: null } : null;
+  return day?.dataset.dropDate ? { date: day.dataset.dropDate, beforeId: null, status } : null;
 }
 
 /**
@@ -36,6 +41,7 @@ function targetAt(x: number, y: number): DropTarget | null {
  * - `data-task-id` + `data-task-date` on a task row (set by `handle`): drop above it (upper half)
  *   or below it (lower half)
  * - `data-drop-date` on any element: drop at the end of that day
+ * - `data-drop-status` on an element around them: also give the task that state
  */
 export function useTaskDrag(onDrop: (task: TaskData, target: DropTarget) => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
