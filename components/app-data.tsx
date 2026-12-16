@@ -10,7 +10,7 @@ import type { BoardCardData, BoardStatus, TaskData } from '@/lib/planner';
 export type TaskChange =
   | { type: 'add'; tasks: TaskData[] }
   | { type: 'done'; id: string; done: boolean }
-  | { type: 'move'; id: string; date: string }
+  | { type: 'move'; id: string; date: string; beforeId: string | null }
   | { type: 'delete'; id: string };
 
 function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
@@ -19,8 +19,16 @@ function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
       return [...tasks, ...change.tasks];
     case 'done':
       return tasks.map((item) => (item.id === change.id ? { ...item, done: change.done } : item));
-    case 'move':
-      return tasks.map((item) => (item.id === change.id ? { ...item, date: change.date } : item));
+    case 'move': {
+      // The list is in display order, so placing the task in the array places it within its day.
+      const moving = tasks.find((item) => item.id === change.id);
+      if (!moving) return tasks;
+      const rest = tasks.filter((item) => item.id !== change.id);
+      const moved = { ...moving, date: change.date };
+      const before = change.beforeId ? rest.findIndex((item) => item.id === change.beforeId) : -1;
+      const index = before !== -1 ? before : rest.findLastIndex((item) => item.date === change.date) + 1;
+      return [...rest.slice(0, index), moved, ...rest.slice(index)];
+    }
     case 'delete':
       return tasks.filter((item) => item.id !== change.id);
   }

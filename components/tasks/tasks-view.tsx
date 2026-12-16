@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowRightLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Plus, X } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Plus, X } from 'lucide-react';
 
 import { createTasks } from '@/app/app/task-actions';
 import { Panel, ProgressRing } from '@/components/dashboard-visuals';
@@ -12,6 +12,17 @@ import { useToday } from '@/components/habits/use-habits';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
 
 const percent = (done: number, total: number) => (total === 0 ? 0 : Math.round((done / total) * 100));
+type DropTarget = { date: string; beforeId: string | null };
+
+/** True when dropping would leave the task exactly where it already is. */
+function isNoOp(task: TaskData, target: DropTarget, tasks: TaskData[]) {
+  if (target.date !== task.date) return false;
+  if (target.beforeId === task.id) return true;
+  const day = tasks.filter((item) => item.date === task.date);
+  const next = day[day.findIndex((item) => item.id === task.id) + 1];
+  return (next?.id ?? null) === target.beforeId;
+}
+
 const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
 
 export function TasksView() {
@@ -20,9 +31,13 @@ export function TasksView() {
   const { toggleTask, moveTaskTo, removeTask } = useTaskActions();
   const { items: cards } = useBoard();
   const [weekOffset, setWeekOffset] = useState(0);
-  // Drag and drop between days (mouse); each task's move menu does the same on touch and keyboard.
+  // Drag a task to any spot in any day of the week shown.
   const [dragging, setDragging] = useState<TaskData | null>(null);
-  const [overDay, setOverDay] = useState<string | null>(null);
+  const [over, setOver] = useState<DropTarget | null>(null);
+  const endDrag = () => {
+    setDragging(null);
+    setOver(null);
+  };
   // Board cards not finished yet (To do and In progress) can be pulled into any day as a task.
   const openCards = cards.filter((card) => card.status !== 'done');
 
@@ -105,7 +120,8 @@ export function TasksView() {
             const list = byDay.get(key) ?? [];
             const done = list.filter((item) => item.done).length;
             const previous = tasks.filter((item) => item.date === addDays(key, -1));
-            const dropHere = dragging !== null && overDay === key && dragging.date !== key;
+            const target = dragging && over?.date === key && !isNoOp(dragging, over, tasks) ? over : null;
+            const dropLine = <li aria-hidden className="h-0.5 rounded-full bg-[var(--accent)]" />;
             return (
               <Panel
                 key={key}
@@ -114,15 +130,15 @@ export function TasksView() {
                   if (!dragging) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = 'move';
-                  if (overDay !== key) setOverDay(key);
+                  // Over the day but not over a task: drop at the end of the day.
+                  if (!(event.target as HTMLElement).closest('[data-task]') && (over?.date !== key || over.beforeId !== null)) setOver({ date: key, beforeId: null });
                 }}
                 onDrop={(event) => {
                   event.preventDefault();
-                  if (dragging) moveTaskTo(dragging, key);
-                  setDragging(null);
-                  setOverDay(null);
+                  if (dragging && over) moveTaskTo(dragging, over.date, over.beforeId);
+                  endDrag();
                 }}
-                className={`lg:min-h-[420px] p-4 transition-colors ${dropHere ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50' : key === today ? 'border-[color:var(--accent)]/60 bg-[var(--accent-soft)]/30' : ''}`}
+                className={`lg:min-h-[420px] p-4 transition-colors ${target && dragging?.date !== key ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50' : key === today ? 'border-[color:var(--accent)]/60 bg-[var(--accent-soft)]/30' : ''}`}
               >
                 <div className="text-center">
                   <h2 className="text-lg font-semibold">{fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long' })}</h2>
@@ -131,29 +147,38 @@ export function TasksView() {
                   <p className="mt-4 text-xs font-semibold uppercase tracking-[.15em] text-muted-foreground">{list.length === 0 ? 'No tasks' : `${done}/${list.length} done`}</p>
                 </div>
                 <ul className="mt-3 space-y-2">
-                  {list.map((item) => (
-                    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- native drag and drop needs drag handlers on the task; the move menu is the keyboard and touch alternative
-                    <li
-                      key={item.id}
-                      draggable={!item.id.startsWith('tmp-')}
-                      onDragStart={(event) => {
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', item.title);
-                        setDragging(item);
-                      }}
-                      onDragEnd={() => {
-                        setDragging(null);
-                        setOverDay(null);
-                      }}
-                      className={`group flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1 transition-opacity ${dragging?.id === item.id ? 'opacity-40' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
-                    >
-                      <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
-                      <span className={`flex-1 py-2 text-sm break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
-                      {item.cardId && <BoardLink />}
-                      <MoveTask item={item} week={week} onMove={(date) => moveTaskTo(item, date)} />
-                      <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
-                    </li>
+                  {list.map((item, index) => (
+                    <Fragment key={item.id}>
+                      {target?.beforeId === item.id && dropLine}
+                      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- native drag and drop needs drag handlers on the task */}
+                      <li
+                        data-task
+                        draggable={!item.id.startsWith('tmp-')}
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', item.title);
+                          setDragging(item);
+                        }}
+                        onDragEnd={endDrag}
+                        onDragOver={(event) => {
+                          if (!dragging) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          // Upper half of a task: drop above it; lower half: below it.
+                          const box = event.currentTarget.getBoundingClientRect();
+                          const beforeId = event.clientY < box.top + box.height / 2 ? item.id : (list[index + 1]?.id ?? null);
+                          if (over?.date !== key || over.beforeId !== beforeId) setOver({ date: key, beforeId });
+                        }}
+                        className={`group flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1 transition-opacity ${dragging?.id === item.id ? 'opacity-40' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                      >
+                        <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
+                        <span className={`flex-1 py-2 text-sm break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                        {item.cardId && <BoardLink />}
+                        <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
+                      </li>
+                    </Fragment>
                   ))}
+                  {target && target.beforeId === null && dropLine}
                 </ul>
                 <AddTask onAdd={(title) => add(key, [{ title }])} />
                 <FromBoard cards={openCards.filter((card) => !list.some((item) => item.cardId === card.id || item.title === card.title))} onPick={(card) => add(key, [{ title: card.title, cardId: card.id }])} />
@@ -166,29 +191,6 @@ export function TasksView() {
         </div>
       </div>
     </div>
-  );
-}
-
-/** A menu to move a task to another day of the week shown, or to the same day next week. */
-function MoveTask({ item, week, onMove }: { item: TaskData; week: string[]; onMove: (date: string) => void }) {
-  const label = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-  const nextWeek = addDays(item.date, 7);
-  return (
-    // The native select sits invisibly over the icon, so phones get their own picker.
-    <label title="Move to another day" className="relative grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity focus-within:opacity-100 focus-within:ring-2 focus-within:ring-[var(--accent)]/40 hover:text-foreground group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-      <ArrowRightLeft className="size-4" aria-hidden />
-      <select
-        value=""
-        disabled={item.id.startsWith('tmp-')}
-        onChange={(event) => event.target.value && onMove(event.target.value)}
-        aria-label={`Move ${item.title} to another day`}
-        className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default"
-      >
-        <option value="" disabled>Move to…</option>
-        {week.filter((key) => key !== item.date).map((key) => <option key={key} value={key}>{label(key)}</option>)}
-        {!week.includes(nextWeek) && <option value={nextWeek}>{label(nextWeek)} (next week)</option>}
-      </select>
-    </label>
   );
 }
 

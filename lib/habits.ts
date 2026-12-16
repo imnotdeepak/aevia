@@ -94,7 +94,7 @@ export async function loadDashboard(userId: string) {
       .select({ id: task.id, title: task.title, date: task.date, done: task.done, cardId: task.cardId })
       .from(task)
       .where(and(eq(task.userId, userId), gte(task.date, since)))
-      .orderBy(asc(task.createdAt)),
+      .orderBy(asc(task.position), asc(task.createdAt)),
     db
       .select({ id: boardCard.id, title: boardCard.title, notes: boardCard.notes, status: boardCard.status })
       .from(boardCard)

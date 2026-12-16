@@ -178,6 +178,8 @@ export const task = pgTable(
     // The board card this task was added from, if any. Finishing the task moves the card to Done.
     // Deleting the card keeps the task and just drops the link.
     cardId: text('card_id').references(() => boardCard.id, { onDelete: 'set null' }),
+    // Order within the day. New tasks use a timestamp so they sort last; moves renumber the day from 0.
+    position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (table) => [index('task_user_date_idx').on(table.userId, table.date), index('task_card_idx').on(table.cardId)],

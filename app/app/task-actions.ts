@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { getDb } from '@/lib/db';
@@ -38,9 +38,11 @@ export async function createTasks(entries: TaskEntry[]) {
       : (await db.select({ id: boardCard.id }).from(boardCard).where(and(eq(boardCard.userId, user.id), inArray(boardCard.id, requested)))).map((row) => row.id),
   );
 
-  const rows = entries.map(({ title, date, done, cardId }) => {
+  // A position from the clock sorts new tasks after the ones already in the day, in the order given.
+  const position = Math.floor(Date.now() / 1000);
+  const rows = entries.map(({ title, date, done, cardId }, index) => {
     checkDate(date);
-    return { id: randomUUID(), userId: user.id, title: cleanTitle(title), date, done: Boolean(done), cardId: cardId && owned.has(cardId) ? cardId : null };
+    return { id: randomUUID(), userId: user.id, title: cleanTitle(title), date, done: Boolean(done), cardId: cardId && owned.has(cardId) ? cardId : null, position: position + index };
   });
   await db.insert(task).values(rows);
   refresh();
@@ -75,14 +77,30 @@ export async function setTaskDone(id: string, done: boolean, reopenTo?: BoardSta
   refresh();
 }
 
-/** Move a task to another day. */
-export async function moveTask(id: string, date: string) {
+/** Move a task into a day, placing it before `beforeId` or at the end of the day when that is null. */
+export async function moveTask(id: string, date: string, beforeId: string | null) {
   const { user } = await requireSession();
   checkDate(date);
-  await getDb()
-    .update(task)
-    .set({ date })
-    .where(and(eq(task.id, id), eq(task.userId, user.id)));
+  const db = getDb();
+
+  const others = await db
+    .select({ id: task.id })
+    .from(task)
+    .where(and(eq(task.userId, user.id), eq(task.date, date), ne(task.id, id)))
+    .orderBy(asc(task.position), asc(task.createdAt));
+
+  const order = others.map((row) => row.id);
+  const index = beforeId ? order.indexOf(beforeId) : -1;
+  order.splice(index === -1 ? order.length : index, 0, id);
+
+  // Renumber the day in one request. Every update is limited to this user's tasks.
+  const [first, ...rest] = order.map((taskId, position) =>
+    db
+      .update(task)
+      .set(taskId === id ? { date, position } : { position })
+      .where(and(eq(task.id, taskId), eq(task.userId, user.id))),
+  );
+  await db.batch([first, ...rest]);
   refresh();
 }
 

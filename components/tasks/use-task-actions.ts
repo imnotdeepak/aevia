@@ -8,7 +8,7 @@ import type { BoardStatus, TaskData } from '@/lib/planner';
 
 /** Task changes that are easy to do by accident, each followed by an "Undo" message. */
 export function useTaskActions() {
-  const { run } = useTasks();
+  const { items, run } = useTasks();
   const board = useBoard();
   const notify = useUndo();
 
@@ -33,14 +33,21 @@ export function useTaskActions() {
     notify(`${done ? 'Completed' : 'Reopened'} "${item.title}"`, () => setDone(item, !done, cardWas));
   };
 
-  const moveTo = (item: TaskData, date: string) => run({ type: 'move', id: item.id, date }, () => moveTask(item.id, date));
+  const moveTo = (item: TaskData, date: string, beforeId: string | null) => run({ type: 'move', id: item.id, date, beforeId }, () => moveTask(item.id, date, beforeId));
 
-  /** Move a task to another day, with Undo to put it back. */
-  const moveTaskTo = (item: TaskData, date: string) => {
-    if (date === item.date) return;
-    moveTo(item, date);
-    const day = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-    notify(`Moved "${item.title}" to ${day}`, () => moveTo(item, item.date));
+  /** Move a task to a spot in a day: before `beforeId`, or at the end of the day when that is null. */
+  const moveTaskTo = (item: TaskData, date: string, beforeId: string | null) => {
+    // Where it was, so Undo can put it back in the same spot.
+    const day = items.filter((entry) => entry.date === item.date);
+    const followedBy = day[day.findIndex((entry) => entry.id === item.id) + 1]?.id ?? null;
+    if (date === item.date && (beforeId === item.id || beforeId === followedBy)) return;
+
+    moveTo(item, date, beforeId);
+    // Reordering within a day needs no message; moving to another day does.
+    if (date !== item.date) {
+      const label = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+      notify(`Moved "${item.title}" to ${label}`, () => moveTo(item, item.date, followedBy));
+    }
   };
 
   const removeTask = (item: TaskData) => {
