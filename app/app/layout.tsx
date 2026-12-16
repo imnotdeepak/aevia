@@ -16,13 +16,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) redirect('/login');
 
-  const { habits, tasks, board, theme, billing } = await loadDashboard(session.user.id);
+  const { habits, tasks, theme, billing } = await loadDashboard(session.user.id);
   // The dashboard is for subscribers. New accounts are sent to pay before they get in.
   if (!hasAccess(billing)) redirect('/subscribe');
 
   return (
     <ThemeProvider initial={theme}>
-      <AppDataProvider userName={session.user.name} habits={habits} tasks={tasks} board={board}>
+      <AppDataProvider userName={session.user.name} habits={habits} tasks={tasks}>
         <UndoProvider>
           <DashboardShell>{children}</DashboardShell>
         </UndoProvider>

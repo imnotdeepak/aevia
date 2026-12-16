@@ -1,5 +1,5 @@
-import { PlanView } from '@/components/plan/plan-view';
+import { TasksView } from '@/components/tasks/tasks-view';
 
 export default function PlanPage() {
-  return <PlanView />;
+  return <TasksView />;
 }

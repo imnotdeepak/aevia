@@ -11,7 +11,7 @@ import { ProgressRing } from '@/components/dashboard-visuals';
 import { HabitDialog } from '@/components/habits/habit-dialog';
 import { useHabitActions } from '@/components/habits/use-habit-actions';
 import { useToday } from '@/components/habits/use-habits';
-import { BoardLink } from '@/components/tasks/tasks-view';
+import { TaskStatusButton } from '@/components/tasks/task-status';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import {
   ALL_DAYS,
@@ -55,7 +55,7 @@ export function TodayView() {
   const today = useToday();
   const { habits, error: habitError, clearError: clearHabitError, create, update } = useHabits();
   const { tick, removeHabit, freezeDay } = useHabitActions();
-  const { toggleTask, removeTask } = useTaskActions();
+  const { cycleTask, removeTask } = useTaskActions();
   const { items: tasks, error: taskError, clearError: clearTaskError, run } = useTasks();
   const [picked, setPicked] = useState<string | null>(null);
   const [habitDraft, setHabitDraft] = useState('');
@@ -112,8 +112,8 @@ export function TodayView() {
   };
 
   const dayTasks = tasks.filter((item) => item.date === selected);
-  const openTasks = dayTasks.filter((item) => !item.done);
-  const doneTasks = dayTasks.filter((item) => item.done);
+  const openTasks = dayTasks.filter((item) => item.status !== 'done');
+  const doneTasks = dayTasks.filter((item) => item.status === 'done');
 
   // The strip always shows this week, Monday to Sunday, so days stay in place.
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i));
@@ -136,8 +136,8 @@ export function TodayView() {
   const addTask = () => {
     const title = taskDraft.trim();
     if (!title) return;
-    const entries = [{ title, date: selected }];
-    run({ type: 'add', tasks: [{ id: `tmp-${crypto.randomUUID()}`, title, date: selected, done: false, cardId: null }] }, () => createTasks(entries));
+    const entries = [{ title, date: selected, status: 'todo' as const }];
+    run({ type: 'add', tasks: [{ id: `tmp-${crypto.randomUUID()}`, ...entries[0] }] }, () => createTasks(entries));
     setTaskDraft('');
   };
 
@@ -275,7 +275,7 @@ export function TodayView() {
           </div>
 
           <div>
-            <SectionHeader title="Tasks" count={dayTasks.length ? `${doneTasks.length}/${dayTasks.length}` : undefined} action={<Link href="/app/plan?view=week" className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">Plan the week<ArrowRight className="size-3.5" /></Link>} />
+            <SectionHeader title="Tasks" count={dayTasks.length ? `${doneTasks.length}/${dayTasks.length}` : undefined} action={<Link href="/app/plan" className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">Plan the week<ArrowRight className="size-3.5" /></Link>} />
             <form onSubmit={(event) => { event.preventDefault(); addTask(); }} className="mt-3 flex gap-2">
               <input value={taskDraft} onChange={(event) => setTaskDraft(event.target.value)} maxLength={120} placeholder={`Add a task for ${isToday ? 'today' : WEEKDAY_NAMES[selectedDate.getDay()]}`} aria-label="New task" className="h-12 min-w-0 flex-1 rounded-2xl border border-border bg-card px-4 outline-none transition-colors focus:border-[var(--accent)]" />
               <button type="submit" disabled={!taskDraft.trim()} aria-label="Add task" className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border bg-card text-muted-foreground transition-colors enabled:hover:border-[var(--accent)] enabled:hover:text-[var(--accent)] disabled:opacity-40"><Plus className="size-5" /></button>
@@ -286,9 +286,8 @@ export function TodayView() {
               <ul className="mt-4 grid gap-2">
                 {[...openTasks, ...doneTasks].map((item) => (
                   <li key={item.id} className="group flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card pl-4 pr-2">
-                    <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
-                    <span className={`flex-1 py-3 break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
-                    {item.cardId && <BoardLink />}
+                    <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
+                    <span className={`flex-1 py-3 break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
                     <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
                   </li>
                 ))}

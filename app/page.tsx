@@ -3,6 +3,7 @@ import { ArrowRight, BarChart3, CalendarCheck2, Check, Flame, Columns3, Grid3X3,
 
 import { buttonVariants } from '@/components/ui/button';
 import { GradientBackground } from '@/components/ui/paper-design-shader-background';
+import { TASK_STATUSES } from '@/lib/planner';
 import { PRICE_LABEL, PRICE_PER_MONTH } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +24,7 @@ const features = [
   {
     icon: CalendarCheck2,
     title: 'A week you can actually plan',
-    body: "Seven columns, one per day, with a quick way to copy yesterday's list.",
+    body: "The whole week at a glance, one day at a time, with a quick way to copy yesterday's list.",
     className: 'lg:col-span-3',
     visual: (
       <div className="mt-6 flex h-20 items-end gap-2" aria-hidden>
@@ -35,16 +36,15 @@ const features = [
   },
   {
     icon: Columns3,
-    title: 'A board for bigger work',
-    body: 'Move projects through To do, In progress and Done, then pull any open card into a day of your week.',
+    title: 'Nothing falls through the cracks',
+    body: 'Mark tasks to do, in progress or done. Anything unfinished moves to the next day on its own.',
     className: 'lg:col-span-3',
     visual: (
-      <div className="mt-6 grid grid-cols-3 gap-2" aria-hidden>
-        {[2, 1, 1].map((count, column) => (
-          <div key={column} className="space-y-1.5 rounded-xl bg-[var(--surface-elevated)] p-2">
-            {Array.from({ length: count }, (_, i) => (
-              <span key={i} className={cn('block h-5 rounded-md', column === 2 ? 'bg-[var(--accent)]' : 'border border-[var(--border-strong)]')} />
-            ))}
+      <div className="mt-6 space-y-1.5" aria-hidden>
+        {TASK_STATUSES.map((status, i) => (
+          <div key={status.id} className="flex items-center gap-2.5 rounded-xl bg-[var(--surface-elevated)] px-3 py-2">
+            <span className="size-4 shrink-0 rounded-md border-2" style={{ borderColor: status.color, background: status.id === 'todo' ? 'transparent' : status.color }} />
+            <span className={cn('h-2 rounded-full bg-[var(--border-strong)]', ['w-24', 'w-32', 'w-20'][i])} />
           </div>
         ))}
       </div>
@@ -105,7 +105,7 @@ export default function Home() {
         <div className="max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">Everything in one place</p>
           <h2 className="mt-4 text-balance text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">Four pages. <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] bg-clip-text text-transparent">No clutter.</span></h2>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">Aevia stays focused on habits, tasks, a board for bigger work, and the insights that connect them.</p>
+          <p className="mt-5 text-lg leading-8 text-muted-foreground">Aevia stays focused on habits, tasks, and the insights that connect them.</p>
         </div>
         <div className="mt-14 grid gap-4 lg:grid-cols-6">
           {features.map(({ icon: Icon, title, body, visual, className }) => (

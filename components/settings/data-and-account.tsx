@@ -32,7 +32,7 @@ export function DataAndAccount() {
     <section className="rounded-[2rem] border border-border bg-card p-8 sm:p-10">
       <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">Your data</p>
       <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">Export or delete</h2>
-      <p className="mt-2 text-muted-foreground">Your habits, tasks and board belong to you. Download a copy any time, or remove everything for good.</p>
+      <p className="mt-2 text-muted-foreground">Your habits and tasks belong to you. Download a copy any time, or remove everything for good.</p>
 
       <div className="mt-6 flex flex-wrap gap-3">
         <a href="/api/export" download className="flex h-11 items-center gap-2 rounded-full border border-border px-5 text-sm font-medium transition-colors hover:border-[var(--border-strong)]">
@@ -49,7 +49,7 @@ export function DataAndAccount() {
             <DialogHeader>
               <DialogTitle>Delete your account?</DialogTitle>
               <DialogDescription>
-                This permanently deletes your habits and their history, tasks, board and settings. Your subscription is cancelled right away, so you will not be charged again. This cannot be undone.
+                This permanently deletes your habits and their history, tasks and settings. Your subscription is cancelled right away, so you will not be charged again. This cannot be undone.
               </DialogDescription>
             </DialogHeader>
             <label className="grid gap-2 text-sm font-medium">

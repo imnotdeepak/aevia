@@ -1,18 +1,21 @@
 'use client';
 
 import { Fragment, useState } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react';
 
 import { createTasks } from '@/app/app/task-actions';
+import { useTasks } from '@/components/app-data';
 import { Panel, ProgressRing } from '@/components/dashboard-visuals';
-import { useBoard, useTasks } from '@/components/app-data';
-import { BOARD_COLUMNS, type BoardCardData, type TaskData } from '@/lib/planner';
-import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useToday } from '@/components/habits/use-habits';
+import { countStatuses, TaskStatusButton } from '@/components/tasks/task-status';
+import { useTaskActions } from '@/components/tasks/use-task-actions';
+import { useTaskDrag, type DropTarget } from '@/components/tasks/use-task-drag';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
+import { statusInfo, TASK_STATUSES, type TaskData } from '@/lib/planner';
 
 const percent = (done: number, total: number) => (total === 0 ? 0 : Math.round((done / total) * 100));
-type DropTarget = { date: string; beforeId: string | null };
+const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+const longDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** True when dropping would leave the task exactly where it already is. */
 function isNoOp(task: TaskData, target: DropTarget, tasks: TaskData[]) {
@@ -23,38 +26,35 @@ function isNoOp(task: TaskData, target: DropTarget, tasks: TaskData[]) {
   return (next?.id ?? null) === target.beforeId;
 }
 
-const shortDate = (key: string) => fromDateKey(key).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
-
+/** The Plan tab: the week at a glance, and one day's tasks at a time. */
 export function TasksView() {
   const today = useToday();
   const { items: tasks, error, clearError, run } = useTasks();
-  const { toggleTask, moveTaskTo, removeTask } = useTaskActions();
-  const { items: cards } = useBoard();
-  const [weekOffset, setWeekOffset] = useState(0);
-  // Drag a task to any spot in any day of the week shown.
-  const [dragging, setDragging] = useState<TaskData | null>(null);
-  const [over, setOver] = useState<DropTarget | null>(null);
-  const endDrag = () => {
-    setDragging(null);
-    setOver(null);
-  };
-  // Board cards not finished yet (To do and In progress) can be pulled into any day as a task.
-  const openCards = cards.filter((card) => card.status !== 'done');
+  const { cycleTask, moveTaskTo, removeTask } = useTaskActions();
+  const [picked, setPicked] = useState<string | null>(null);
+  const { dragging, target: rawTarget, handle } = useTaskDrag((task, target) => moveTaskTo(task, target.date, target.beforeId));
 
   if (!today) return <div className="h-96 animate-pulse rounded-[1.85rem] bg-card" aria-busy="true" aria-label="Loading" />;
 
-  const start = addDays(weekStart(today), weekOffset * 7);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const day = picked ?? today;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(day), i));
   const byDay = new Map(week.map((key) => [key, tasks.filter((item) => item.date === key)]));
-  const weekTasks = week.flatMap((key) => byDay.get(key) ?? []);
-  const weekDone = weekTasks.filter((item) => item.done).length;
+  const weekCounts = countStatuses(week.flatMap((key) => byDay.get(key) ?? []));
+  const weekTotal = weekCounts.todo + weekCounts.doing + weekCounts.done;
+  const target = dragging && rawTarget && !isNoOp(dragging, rawTarget, tasks) ? rawTarget : null;
 
-  const add = (date: string, items: { title: string; cardId?: string | null }[]) => {
-    const entries = items.map(({ title, cardId }) => ({ title: title.trim(), date, cardId: cardId ?? null })).filter((entry) => entry.title);
+  const list = tasks.filter((item) => item.date === day);
+  const counts = countStatuses(list);
+  const previous = tasks.filter((item) => item.date === addDays(day, -1));
+  const select = (key: string) => setPicked(key === today ? null : key);
+
+  const add = (titles: string[]) => {
+    const entries = titles.map((title) => ({ title: title.trim(), date: day, status: 'todo' as const })).filter((entry) => entry.title);
     if (entries.length === 0) return;
-    const optimistic = entries.map((entry) => ({ id: `tmp-${crypto.randomUUID()}`, ...entry, done: false }));
-    run({ type: 'add', tasks: optimistic }, () => createTasks(entries));
+    run({ type: 'add', tasks: entries.map((entry) => ({ id: `tmp-${crypto.randomUUID()}`, ...entry })) }, () => createTasks(entries));
   };
+
+  const dropLine = <li aria-hidden className="h-0.5 rounded-full bg-[var(--accent)]" />;
 
   return (
     <div className="space-y-5 pb-8">
@@ -62,43 +62,40 @@ export function TasksView() {
         <Panel className="p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">{weekOffset === 0 ? 'This week' : 'Week starting'}</p>
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">{week.includes(today) ? 'This week' : 'Week starting'}</p>
               <p className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2 text-lg font-semibold text-[var(--accent-foreground)]">{shortDate(week[0])} – {shortDate(week[6])} {fromDateKey(week[6]).getFullYear()}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setWeekOffset((value) => value - 1)} className="grid size-12 place-items-center rounded-full border border-border transition-colors hover:border-[var(--border-strong)]" aria-label="Previous week"><ChevronLeft /></button>
-              <button type="button" onClick={() => setWeekOffset(0)} disabled={weekOffset === 0} className="h-12 rounded-full border border-border px-5 font-medium transition-colors enabled:hover:border-[var(--border-strong)] disabled:opacity-40">This week</button>
-              <button type="button" onClick={() => setWeekOffset((value) => value + 1)} className="grid size-12 place-items-center rounded-full border border-border transition-colors hover:border-[var(--border-strong)]" aria-label="Next week"><ChevronRight /></button>
+              <button type="button" onClick={() => select(addDays(day, -7))} className="grid size-12 place-items-center rounded-full border border-border transition-colors hover:border-[var(--border-strong)]" aria-label="Previous week"><ChevronLeft /></button>
+              <button type="button" onClick={() => setPicked(null)} disabled={day === today} className="h-12 rounded-full border border-border px-5 font-medium transition-colors enabled:hover:border-[var(--border-strong)] disabled:opacity-40">Today</button>
+              <button type="button" onClick={() => select(addDays(day, 7))} className="grid size-12 place-items-center rounded-full border border-border transition-colors hover:border-[var(--border-strong)]" aria-label="Next week"><ChevronRight /></button>
             </div>
           </div>
           <div className="mt-8 flex flex-wrap items-end gap-7">
-            <div className="grid min-w-64 flex-1 grid-cols-7 items-end gap-3 sm:gap-5">
-              {week.map((key) => {
-                const list = byDay.get(key) ?? [];
-                const value = percent(list.filter((item) => item.done).length, list.length);
-                return (
-                  <div key={key} className="text-center">
-                    <div className="mx-auto flex h-28 w-9 items-end overflow-hidden rounded-2xl bg-[var(--surface-elevated)] sm:w-11"><span className="w-full rounded-2xl bg-[var(--accent)] transition-all" style={{ height: `${value}%` }} /></div>
-                    <p className={`mt-3 text-xs ${key === today ? 'font-semibold text-[var(--accent)]' : 'text-muted-foreground'}`}>{fromDateKey(key).toLocaleDateString(undefined, { weekday: 'short' })}</p>
-                  </div>
-                );
-              })}
+            <div className="grid min-w-64 flex-1 grid-cols-7 items-end gap-3 sm:gap-5" role="group" aria-label="Days of the week">
+              {week.map((key) => (
+                <DayBar key={key} date={key} tasks={byDay.get(key) ?? []} selected={key === day} isToday={key === today} onSelect={() => select(key)} />
+              ))}
             </div>
-            <div className="text-center"><ProgressRing value={percent(weekDone, weekTasks.length)} size={140} /><p className="mt-3 text-sm text-muted-foreground">{weekDone} / {weekTasks.length} completed</p></div>
+            <div className="text-center"><ProgressRing value={percent(weekCounts.done, weekTotal)} size={140} /><p className="mt-3 text-sm text-muted-foreground">{weekCounts.done} / {weekTotal} done</p></div>
           </div>
+          <Legend className="mt-6" />
         </Panel>
 
         <Panel className="p-7">
           <h2 className="text-sm font-semibold uppercase tracking-[.12em] text-muted-foreground">Up next</h2>
           {(() => {
-            const open = tasks.filter((item) => !item.done && item.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+            const open = tasks.filter((item) => item.status !== 'done' && item.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
             if (open.length === 0) return <p className="mt-6 text-sm text-muted-foreground">Nothing coming up. Add a task to any day below.</p>;
             return (
               <ul className="mt-5 space-y-2">
                 {open.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 rounded-2xl bg-[var(--surface-elevated)] px-4 py-3 text-sm">
-                    <span className="flex-1">{item.title}</span>
-                    <span className="text-xs text-muted-foreground">{item.date === today ? 'Today' : shortDate(item.date)}</span>
+                  <li key={item.id}>
+                    <button type="button" onClick={() => select(item.date)} className="flex w-full items-center gap-3 rounded-2xl bg-[var(--surface-elevated)] px-4 py-3 text-left text-sm transition-colors hover:bg-muted">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: statusInfo(item.status).color }} aria-hidden />
+                      <span className="flex-1">{item.title}</span>
+                      <span className="text-xs text-muted-foreground">{item.date === today ? 'Today' : shortDate(item.date)}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -114,126 +111,97 @@ export function TasksView() {
         </p>
       )}
 
-      <div className="pb-2 lg:overflow-x-auto">
-        <div className="grid gap-3 md:grid-cols-2 lg:min-w-[1180px] lg:grid-cols-7">
-          {week.map((key) => {
-            const list = byDay.get(key) ?? [];
-            const done = list.filter((item) => item.done).length;
-            const previous = tasks.filter((item) => item.date === addDays(key, -1));
-            const target = dragging && over?.date === key && !isNoOp(dragging, over, tasks) ? over : null;
-            const dropLine = <li aria-hidden className="h-0.5 rounded-full bg-[var(--accent)]" />;
-            return (
-              <Panel
-                key={key}
-                aria-label={fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-                onDragOver={(event) => {
-                  if (!dragging) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                  // Over the day but not over a task: drop at the end of the day.
-                  if (!(event.target as HTMLElement).closest('[data-task]') && (over?.date !== key || over.beforeId !== null)) setOver({ date: key, beforeId: null });
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragging && over) moveTaskTo(dragging, over.date, over.beforeId);
-                  endDrag();
-                }}
-                className={`lg:min-h-[420px] p-4 transition-colors ${target && dragging?.date !== key ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50' : key === today ? 'border-[color:var(--accent)]/60 bg-[var(--accent-soft)]/30' : ''}`}
-              >
-                <div className="text-center">
-                  <h2 className="text-lg font-semibold">{fromDateKey(key).toLocaleDateString(undefined, { weekday: 'long' })}</h2>
-                  <p className="text-sm text-muted-foreground">{shortDate(key)}</p>
-                  <div className="mt-4 flex justify-center"><ProgressRing value={percent(done, list.length)} size={88} /></div>
-                  <p className="mt-4 text-xs font-semibold uppercase tracking-[.15em] text-muted-foreground">{list.length === 0 ? 'No tasks' : `${done}/${list.length} done`}</p>
-                </div>
-                <ul className="mt-3 space-y-2">
-                  {list.map((item, index) => (
-                    <Fragment key={item.id}>
-                      {target?.beforeId === item.id && dropLine}
-                      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- native drag and drop needs drag handlers on the task */}
-                      <li
-                        data-task
-                        draggable={!item.id.startsWith('tmp-')}
-                        onDragStart={(event) => {
-                          event.dataTransfer.effectAllowed = 'move';
-                          event.dataTransfer.setData('text/plain', item.title);
-                          setDragging(item);
-                        }}
-                        onDragEnd={endDrag}
-                        onDragOver={(event) => {
-                          if (!dragging) return;
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = 'move';
-                          // Upper half of a task: drop above it; lower half: below it.
-                          const box = event.currentTarget.getBoundingClientRect();
-                          const beforeId = event.clientY < box.top + box.height / 2 ? item.id : (list[index + 1]?.id ?? null);
-                          if (over?.date !== key || over.beforeId !== beforeId) setOver({ date: key, beforeId });
-                        }}
-                        className={`group flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1 transition-opacity ${dragging?.id === item.id ? 'opacity-40' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
-                      >
-                        <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
-                        <span className={`flex-1 py-2 text-sm break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
-                        {item.cardId && <BoardLink />}
-                        <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
-                      </li>
-                    </Fragment>
-                  ))}
-                  {target && target.beforeId === null && dropLine}
-                </ul>
-                <AddTask onAdd={(title) => add(key, [{ title }])} />
-                <FromBoard cards={openCards.filter((card) => !list.some((item) => item.cardId === card.id || item.title === card.title))} onPick={(card) => add(key, [{ title: card.title, cardId: card.id }])} />
-                {list.length === 0 && previous.length > 0 && (
-                  <button type="button" onClick={() => add(key, previous.map(({ title, cardId }) => ({ title, cardId })))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
-                )}
-              </Panel>
-            );
-          })}
-        </div>
+      <div className="mx-auto grid max-w-3xl grid-cols-[auto_minmax(0,1fr)_auto] gap-2 sm:gap-4">
+        <DayArrow direction="previous" date={addDays(day, -1)} highlight={target?.date === addDays(day, -1)} onClick={() => select(addDays(day, -1))} />
+
+        <Panel aria-label={longDate(day)} data-drop-date={day} className={`min-h-[420px] p-4 sm:p-7 ${day === today ? 'border-[color:var(--accent)]/60' : ''}`}>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-[var(--accent)]">{day === today ? 'Today' : day < today ? 'Past day' : 'Coming up'}</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-[-0.03em] sm:text-2xl">{longDate(day)}</h2>
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                {list.length === 0 ? 'No tasks yet' : TASK_STATUSES.map((status) => (
+                  <span key={status.id} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: status.color }} aria-hidden />{counts[status.id]} {status.title.toLowerCase()}</span>
+                ))}
+              </p>
+            </div>
+            <div className="hidden shrink-0 sm:block"><ProgressRing value={percent(counts.done, list.length)} size={72} /></div>
+          </div>
+
+          <ul className="mt-6 space-y-2">
+            {list.map((item) => (
+              <Fragment key={item.id}>
+                {target?.date === day && target.beforeId === item.id && dropLine}
+                <li
+                  {...handle(item)}
+                  className={`group flex min-h-12 touch-manipulation select-none items-center gap-3 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1 [-webkit-touch-callout:none] ${dragging?.id === item.id ? 'bg-card shadow-xl ring-1 ring-[var(--border-strong)]' : ''} ${item.id.startsWith('tmp-') ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                >
+                  <TaskStatusButton item={item} onCycle={() => cycleTask(item)} />
+                  <span className={`flex-1 py-2 break-words ${item.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                  <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
+                </li>
+              </Fragment>
+            ))}
+            {target?.date === day && target.beforeId === null && dropLine}
+          </ul>
+
+          <AddTask onAdd={(title) => add([title])} />
+          {list.length === 0 && previous.length > 0 && (
+            <button type="button" onClick={() => add(previous.map((item) => item.title))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
+          )}
+          {list.length > 1 && <p className="mt-4 text-center text-xs text-muted-foreground">Drag a task to reorder it, or onto an arrow to move it a day. On touch screens, press and hold first.</p>}
+        </Panel>
+
+        <DayArrow direction="next" date={addDays(day, 1)} highlight={target?.date === addDays(day, 1)} onClick={() => select(addDays(day, 1))} />
       </div>
     </div>
   );
 }
 
-/** Marks a task that came from the board: finishing it also moves its card to Done. */
-export function BoardLink() {
+/** One day in the week chart: a bar split red / yellow / green by how many tasks are in each state. */
+function DayBar({ date, tasks, selected, isToday, onSelect }: { date: string; tasks: TaskData[]; selected: boolean; isToday: boolean; onSelect: () => void }) {
+  const counts = countStatuses(tasks);
+  const total = tasks.length;
+  const label = `${longDate(date)}: ${total === 0 ? 'no tasks' : TASK_STATUSES.map((status) => `${counts[status.id]} ${status.title.toLowerCase()}`).join(', ')}`;
   return (
-    <span title="From your board. Finishing it moves the card to Done." className="shrink-0 text-muted-foreground">
-      <Columns3 className="size-3.5" aria-hidden />
-      <span className="sr-only">From your board</span>
-    </span>
+    <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={label} className="group text-center">
+      {/* Done at the bottom, then in progress, then to do on top. */}
+      <span className={`mx-auto flex h-28 w-9 flex-col-reverse overflow-hidden rounded-2xl bg-[var(--surface-elevated)] ring-offset-2 ring-offset-card transition-shadow sm:w-11 ${selected ? 'ring-2 ring-[var(--accent)]' : 'group-hover:ring-2 group-hover:ring-[var(--border-strong)]'}`}>
+        {total > 0 && [...TASK_STATUSES].reverse().map((status) => counts[status.id] > 0 && (
+          <span key={status.id} className="w-full transition-all" style={{ height: `${(counts[status.id] / total) * 100}%`, background: status.color }} />
+        ))}
+      </span>
+      <span className={`mt-3 block text-xs ${selected || isToday ? 'font-semibold text-[var(--accent)]' : 'text-muted-foreground'}`}>{fromDateKey(date).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+    </button>
   );
 }
 
-/** Adds a board card that is still open as a task for the day, linked so finishing it moves the card to Done. */
-function FromBoard({ cards, onPick }: { cards: BoardCardData[]; onPick: (card: BoardCardData) => void }) {
-  if (cards.length === 0) return null;
+function Legend({ className = '' }: { className?: string }) {
   return (
-    // The native select sits invisibly over the label, so phones get their own picker.
-    <label className="relative mt-2 flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs text-muted-foreground transition-colors focus-within:text-foreground focus-within:ring-2 focus-within:ring-[var(--accent)]/40 hover:text-foreground">
-      <Columns3 className="size-3.5" aria-hidden />
-      Add from board
-      <ChevronDown className="size-3" aria-hidden />
-      <select
-        value=""
-        onChange={(event) => {
-          const card = cards.find((item) => item.id === event.target.value);
-          if (card) onPick(card);
-        }}
-        aria-label="Add a task from the board"
-        className="absolute inset-0 cursor-pointer opacity-0"
+    <p className={`flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground ${className}`}>
+      {TASK_STATUSES.map((status) => (
+        <span key={status.id} className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: status.color }} aria-hidden />{status.title}</span>
+      ))}
+      <span>Unfinished tasks move to the next day on their own.</span>
+    </p>
+  );
+}
+
+/** The buttons beside the day card. They go back or forward a day, and take a dragged task with them. */
+function DayArrow({ direction, date, highlight, onClick }: { direction: 'previous' | 'next'; date: string; highlight: boolean; onClick: () => void }) {
+  const Icon = direction === 'previous' ? ChevronLeft : ChevronRight;
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        data-drop-date={date}
+        onClick={onClick}
+        aria-label={`${direction === 'previous' ? 'Previous' : 'Next'} day, ${longDate(date)}`}
+        className={`sticky top-[40vh] mt-24 grid size-10 place-items-center rounded-full border transition-colors sm:size-12 ${highlight ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-border bg-card hover:border-[var(--border-strong)]'}`}
       >
-        <option value="" disabled>Choose a card</option>
-        {BOARD_COLUMNS.filter((column) => column.id !== 'done').map((column) => {
-          const list = cards.filter((card) => card.status === column.id);
-          if (list.length === 0) return null;
-          return (
-            <optgroup key={column.id} label={column.title}>
-              {list.map((card) => <option key={card.id} value={card.id}>{card.title}</option>)}
-            </optgroup>
-          );
-        })}
-      </select>
-    </label>
+        <Icon />
+      </button>
+    </div>
   );
 }
 
@@ -241,7 +209,7 @@ function AddTask({ onAdd }: { onAdd: (title: string) => void }) {
   const [value, setValue] = useState('');
   return (
     <form
-      className="mt-2 flex h-11 items-center gap-2 rounded-2xl border border-dashed border-border px-3 text-sm focus-within:border-[var(--accent)]"
+      className="mt-3 flex h-12 items-center gap-2 rounded-2xl border border-dashed border-border px-4 text-sm focus-within:border-[var(--accent)]"
       onSubmit={(event) => {
         event.preventDefault();
         onAdd(value);

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, gte, isNotNull, lt } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, lt, ne, or } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
@@ -8,9 +8,9 @@ import { after } from 'next/server';
 import { getAuth } from '@/lib/auth';
 import { subscriptionQuery, toSubscriptionInfo } from '@/lib/billing';
 import { getDb } from '@/lib/db';
-import { boardCard, habit, habitCompletion, habitFreeze, task, userSettings } from '@/lib/db/schema';
+import { habit, habitCompletion, habitFreeze, task, userSettings } from '@/lib/db/schema';
 import { addDays, isTimeOfDay, toDateKey, type HabitData } from '@/lib/habit-utils';
-import { isBoardStatus, type BoardCardData, type TaskData } from '@/lib/planner';
+import { isTaskStatus, type TaskData } from '@/lib/planner';
 import type { ThemeSettings } from '@/lib/theme';
 
 export async function requireSession() {
@@ -81,25 +81,22 @@ export async function loadHabits(userId: string): Promise<HabitData[]> {
 
 /**
  * Everything the dashboard shows, in one request to the database. Tasks are limited to the same
- * year of history as habits (plus everything planned ahead), so the load does not keep growing.
+ * year of history as habits (plus everything planned ahead and anything unfinished), so the load
+ * does not keep growing.
  */
 export async function loadDashboard(userId: string) {
   const db = getDb();
   const since = historyStart();
-  const [habitRows, completions, freezes, tasks, cards, settings, billing] = await db.batch([
+  const [habitRows, completions, freezes, tasks, settings, billing] = await db.batch([
     habitRowsQuery(userId),
     completionsQuery(userId, since),
     freezesQuery(userId, since),
     db
-      .select({ id: task.id, title: task.title, date: task.date, done: task.done, cardId: task.cardId })
+      .select({ id: task.id, title: task.title, date: task.date, status: task.status })
       .from(task)
-      .where(and(eq(task.userId, userId), gte(task.date, since)))
+      // Unfinished tasks are loaded however old they are, so they can still be carried over.
+      .where(and(eq(task.userId, userId), or(gte(task.date, since), ne(task.status, 'done'))))
       .orderBy(asc(task.position), asc(task.createdAt)),
-    db
-      .select({ id: boardCard.id, title: boardCard.title, notes: boardCard.notes, status: boardCard.status })
-      .from(boardCard)
-      .where(eq(boardCard.userId, userId))
-      .orderBy(asc(boardCard.position), asc(boardCard.createdAt)),
     db.select().from(userSettings).where(eq(userSettings.userId, userId)),
     subscriptionQuery(userId),
   ]);
@@ -111,8 +108,7 @@ export async function loadDashboard(userId: string) {
   const theme = settings[0];
   return {
     habits: toHabits(habitRows, completions, freezes),
-    tasks: tasks satisfies TaskData[],
-    board: cards.flatMap(({ status, ...card }): BoardCardData[] => (isBoardStatus(status) ? [{ ...card, status }] : [])),
+    tasks: tasks.map(({ status, ...item }): TaskData => ({ ...item, status: isTaskStatus(status) ? status : 'todo' })),
     theme: { accent: theme?.accent ?? null, background: theme?.background ?? null, foreground: theme?.foreground ?? null } satisfies ThemeSettings,
     billing: toSubscriptionInfo(billing[0]),
   };
