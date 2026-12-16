@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 /** `thickness` is the width of the colored ring in pixels; it defaults to a share of the size. */
 export function ProgressRing({ value, size = 112, thickness, children }: { value: number; size?: number; thickness?: number; children?: ReactNode }) {
@@ -12,8 +12,8 @@ export function ProgressRing({ value, size = 112, thickness, children }: { value
   );
 }
 
-export function Panel({ className = '', children, style }: { className?: string; children: ReactNode; style?: CSSProperties }) {
-  return <section style={style} className={`rounded-[1.85rem] border border-border bg-card ${className}`}>{children}</section>;
+export function Panel({ className = '', children, ...props }: ComponentProps<'section'>) {
+  return <section {...props} className={`rounded-[1.85rem] border border-border bg-card ${className}`}>{children}</section>;
 }
 
 export function AreaChart() {

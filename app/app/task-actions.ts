@@ -75,6 +75,17 @@ export async function setTaskDone(id: string, done: boolean, reopenTo?: BoardSta
   refresh();
 }
 
+/** Move a task to another day. */
+export async function moveTask(id: string, date: string) {
+  const { user } = await requireSession();
+  checkDate(date);
+  await getDb()
+    .update(task)
+    .set({ date })
+    .where(and(eq(task.id, id), eq(task.userId, user.id)));
+  refresh();
+}
+
 export async function renameTask(id: string, title: string) {
   const { user } = await requireSession();
   await getDb()

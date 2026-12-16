@@ -10,6 +10,7 @@ import type { BoardCardData, BoardStatus, TaskData } from '@/lib/planner';
 export type TaskChange =
   | { type: 'add'; tasks: TaskData[] }
   | { type: 'done'; id: string; done: boolean }
+  | { type: 'move'; id: string; date: string }
   | { type: 'delete'; id: string };
 
 function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
@@ -18,6 +19,8 @@ function reduceTasks(tasks: TaskData[], change: TaskChange): TaskData[] {
       return [...tasks, ...change.tasks];
     case 'done':
       return tasks.map((item) => (item.id === change.id ? { ...item, done: change.done } : item));
+    case 'move':
+      return tasks.map((item) => (item.id === change.id ? { ...item, date: change.date } : item));
     case 'delete':
       return tasks.filter((item) => item.id !== change.id);
   }

@@ -1,8 +1,9 @@
 'use client';
 
-import { createTasks, deleteTask, setTaskDone } from '@/app/app/task-actions';
+import { createTasks, deleteTask, moveTask, setTaskDone } from '@/app/app/task-actions';
 import { useBoard, useTasks } from '@/components/app-data';
 import { useUndo } from '@/components/undo';
+import { fromDateKey } from '@/lib/habit-utils';
 import type { BoardStatus, TaskData } from '@/lib/planner';
 
 /** Task changes that are easy to do by accident, each followed by an "Undo" message. */
@@ -32,6 +33,16 @@ export function useTaskActions() {
     notify(`${done ? 'Completed' : 'Reopened'} "${item.title}"`, () => setDone(item, !done, cardWas));
   };
 
+  const moveTo = (item: TaskData, date: string) => run({ type: 'move', id: item.id, date }, () => moveTask(item.id, date));
+
+  /** Move a task to another day, with Undo to put it back. */
+  const moveTaskTo = (item: TaskData, date: string) => {
+    if (date === item.date) return;
+    moveTo(item, date);
+    const day = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+    notify(`Moved "${item.title}" to ${day}`, () => moveTo(item, item.date));
+  };
+
   const removeTask = (item: TaskData) => {
     run({ type: 'delete', id: item.id }, () => deleteTask(item.id));
     notify(`Deleted "${item.title}"`, () => {
@@ -40,5 +51,5 @@ export function useTaskActions() {
     });
   };
 
-  return { toggleTask, removeTask };
+  return { toggleTask, moveTaskTo, removeTask };
 }
