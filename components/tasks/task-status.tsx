@@ -50,5 +50,6 @@ export function TaskRing({ tasks, size }: { tasks: TaskData[]; size: number }) {
   const total = tasks.length;
   const share = (count: number) => (total === 0 ? 0 : (count / total) * 100);
   const segments = [...TASK_STATUSES].reverse().map((status) => ({ color: status.color, value: share(counts[status.id]) }));
-  return <ProgressRing value={Math.round(share(counts.done))} size={size} segments={segments} />;
+  // Thin, like the habit ring on Today: 7px at full size.
+  return <ProgressRing value={Math.round(share(counts.done))} size={size} thickness={Math.max(4, Math.round(size * 0.05))} segments={segments} />;
 }
