@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, CalendarCheck2, Columns3, Grid3X3, House, Settings } from 'lucide-react';
+import { BarChart3, CalendarCheck2, Grid3X3, House, Settings } from 'lucide-react';
 
 const navigation = [
   { label: 'Today', href: '/app/today', icon: House },
   { label: 'Habits', href: '/app/habits', icon: Grid3X3 },
-  { label: 'Tasks', href: '/app/tasks', icon: CalendarCheck2 },
-  { label: 'Board', href: '/app/board', icon: Columns3 },
+  { label: 'Plan', href: '/app/plan', icon: CalendarCheck2 },
   { label: 'Insights', href: '/app/insights', icon: BarChart3 },
 ];
 

@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Plus, X } from 'lucide-react';
 
 import { createTasks } from '@/app/app/task-actions';
 import { Panel, ProgressRing } from '@/components/dashboard-visuals';
-import { useTasks } from '@/components/app-data';
+import { useBoard, useTasks } from '@/components/app-data';
+import { BOARD_COLUMNS, type BoardCardData } from '@/lib/planner';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import { useToday } from '@/components/habits/use-habits';
 import { addDays, fromDateKey, weekStart } from '@/lib/habit-utils';
@@ -17,7 +18,10 @@ export function TasksView() {
   const today = useToday();
   const { items: tasks, error, clearError, run } = useTasks();
   const { toggleTask, removeTask } = useTaskActions();
+  const { items: cards } = useBoard();
   const [weekOffset, setWeekOffset] = useState(0);
+  // Board cards not finished yet (To do and In progress) can be pulled into any day as a task.
+  const openCards = cards.filter((card) => card.status !== 'done');
 
   if (!today) return <div className="h-96 animate-pulse rounded-[1.85rem] bg-card" aria-busy="true" aria-label="Loading" />;
 
@@ -116,6 +120,7 @@ export function TasksView() {
                   ))}
                 </ul>
                 <AddTask onAdd={(title) => add(key, [title])} />
+                <FromBoard cards={openCards.filter((card) => !list.some((item) => item.title === card.title))} onPick={(title) => add(key, [title])} />
                 {list.length === 0 && previous.length > 0 && (
                   <button type="button" onClick={() => add(key, previous.map((item) => item.title))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
                 )}
@@ -125,6 +130,39 @@ export function TasksView() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Adds a board card that is still open as a task for the day, using its title. */
+function FromBoard({ cards, onPick }: { cards: BoardCardData[]; onPick: (title: string) => void }) {
+  if (cards.length === 0) return null;
+  return (
+    // The native select sits invisibly over the label, so phones get their own picker.
+    <label className="relative mt-2 flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs text-muted-foreground transition-colors focus-within:text-foreground focus-within:ring-2 focus-within:ring-[var(--accent)]/40 hover:text-foreground">
+      <Columns3 className="size-3.5" aria-hidden />
+      Add from board
+      <ChevronDown className="size-3" aria-hidden />
+      <select
+        value=""
+        onChange={(event) => {
+          const card = cards.find((item) => item.id === event.target.value);
+          if (card) onPick(card.title);
+        }}
+        aria-label="Add a task from the board"
+        className="absolute inset-0 cursor-pointer opacity-0"
+      >
+        <option value="" disabled>Choose a card</option>
+        {BOARD_COLUMNS.filter((column) => column.id !== 'done').map((column) => {
+          const list = cards.filter((card) => card.status === column.id);
+          if (list.length === 0) return null;
+          return (
+            <optgroup key={column.id} label={column.title}>
+              {list.map((card) => <option key={card.id} value={card.id}>{card.title}</option>)}
+            </optgroup>
+          );
+        })}
+      </select>
+    </label>
   );
 }
 

@@ -274,7 +274,7 @@ export function TodayView() {
           </div>
 
           <div>
-            <SectionHeader title="Tasks" count={dayTasks.length ? `${doneTasks.length}/${dayTasks.length}` : undefined} action={<Link href="/app/tasks" className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">Plan the week<ArrowRight className="size-3.5" /></Link>} />
+            <SectionHeader title="Tasks" count={dayTasks.length ? `${doneTasks.length}/${dayTasks.length}` : undefined} action={<Link href="/app/plan?view=week" className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">Plan the week<ArrowRight className="size-3.5" /></Link>} />
             <form onSubmit={(event) => { event.preventDefault(); addTask(); }} className="mt-3 flex gap-2">
               <input value={taskDraft} onChange={(event) => setTaskDraft(event.target.value)} maxLength={120} placeholder={`Add a task for ${isToday ? 'today' : WEEKDAY_NAMES[selectedDate.getDay()]}`} aria-label="New task" className="h-12 min-w-0 flex-1 rounded-2xl border border-border bg-card px-4 outline-none transition-colors focus:border-[var(--accent)]" />
               <button type="submit" disabled={!taskDraft.trim()} aria-label="Add task" className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border bg-card text-muted-foreground transition-colors enabled:hover:border-[var(--accent)] enabled:hover:text-[var(--accent)] disabled:opacity-40"><Plus className="size-5" /></button>

@@ -36,7 +36,7 @@ const features = [
   {
     icon: Columns3,
     title: 'A board for bigger work',
-    body: 'Move projects through To do, In progress and Done. Drag a card, or tap an arrow.',
+    body: 'Move projects through To do, In progress and Done, then pull any open card into a day of your week.',
     className: 'lg:col-span-3',
     visual: (
       <div className="mt-6 grid grid-cols-3 gap-2" aria-hidden>
@@ -104,7 +104,7 @@ export default function Home() {
       <section id="features" className="mx-auto max-w-6xl scroll-mt-8 px-5 py-24 sm:px-8 sm:py-32">
         <div className="max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">Everything in one place</p>
-          <h2 className="mt-4 text-balance text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">Five pages. <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] bg-clip-text text-transparent">No clutter.</span></h2>
+          <h2 className="mt-4 text-balance text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">Four pages. <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] bg-clip-text text-transparent">No clutter.</span></h2>
           <p className="mt-5 text-lg leading-8 text-muted-foreground">Aevia stays focused on habits, tasks, a board for bigger work, and the insights that connect them.</p>
         </div>
         <div className="mt-14 grid gap-4 lg:grid-cols-6">
