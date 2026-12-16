@@ -1,4 +1,5 @@
-export type TaskData = { id: string; title: string; date: string; done: boolean };
+/** A task for one day. `cardId` links it to the board card it was added from. */
+export type TaskData = { id: string; title: string; date: string; done: boolean; cardId: string | null };
 
 export const BOARD_COLUMNS = [
   { id: 'todo', title: 'To do', color: '#c25b5b' },

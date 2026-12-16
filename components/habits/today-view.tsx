@@ -11,6 +11,7 @@ import { ProgressRing } from '@/components/dashboard-visuals';
 import { HabitDialog } from '@/components/habits/habit-dialog';
 import { useHabitActions } from '@/components/habits/use-habit-actions';
 import { useToday } from '@/components/habits/use-habits';
+import { BoardLink } from '@/components/tasks/tasks-view';
 import { useTaskActions } from '@/components/tasks/use-task-actions';
 import {
   ALL_DAYS,
@@ -136,7 +137,7 @@ export function TodayView() {
     const title = taskDraft.trim();
     if (!title) return;
     const entries = [{ title, date: selected }];
-    run({ type: 'add', tasks: [{ id: `tmp-${crypto.randomUUID()}`, title, date: selected, done: false }] }, () => createTasks(entries));
+    run({ type: 'add', tasks: [{ id: `tmp-${crypto.randomUUID()}`, title, date: selected, done: false, cardId: null }] }, () => createTasks(entries));
     setTaskDraft('');
   };
 
@@ -287,6 +288,7 @@ export function TodayView() {
                   <li key={item.id} className="group flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card pl-4 pr-2">
                     <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
                     <span className={`flex-1 py-3 break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                    {item.cardId && <BoardLink />}
                     <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
                   </li>
                 ))}

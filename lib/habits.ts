@@ -91,7 +91,7 @@ export async function loadDashboard(userId: string) {
     completionsQuery(userId, since),
     freezesQuery(userId, since),
     db
-      .select({ id: task.id, title: task.title, date: task.date, done: task.done })
+      .select({ id: task.id, title: task.title, date: task.date, done: task.done, cardId: task.cardId })
       .from(task)
       .where(and(eq(task.userId, userId), gte(task.date, since)))
       .orderBy(asc(task.createdAt)),

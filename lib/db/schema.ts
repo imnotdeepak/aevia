@@ -175,9 +175,12 @@ export const task = pgTable(
     // Local calendar date the task is planned for, YYYY-MM-DD.
     date: text('date').notNull(),
     done: boolean('done').notNull().default(false),
+    // The board card this task was added from, if any. Finishing the task moves the card to Done.
+    // Deleting the card keeps the task and just drops the link.
+    cardId: text('card_id').references(() => boardCard.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (table) => [index('task_user_date_idx').on(table.userId, table.date)],
+  (table) => [index('task_user_date_idx').on(table.userId, table.date), index('task_card_idx').on(table.cardId)],
 );
 
 export const boardCard = pgTable(

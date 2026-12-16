@@ -31,8 +31,8 @@ export function TasksView() {
   const weekTasks = week.flatMap((key) => byDay.get(key) ?? []);
   const weekDone = weekTasks.filter((item) => item.done).length;
 
-  const add = (date: string, titles: string[]) => {
-    const entries = titles.map((title) => ({ title: title.trim(), date })).filter((entry) => entry.title);
+  const add = (date: string, items: { title: string; cardId?: string | null }[]) => {
+    const entries = items.map(({ title, cardId }) => ({ title: title.trim(), date, cardId: cardId ?? null })).filter((entry) => entry.title);
     if (entries.length === 0) return;
     const optimistic = entries.map((entry) => ({ id: `tmp-${crypto.randomUUID()}`, ...entry, done: false }));
     run({ type: 'add', tasks: optimistic }, () => createTasks(entries));
@@ -115,14 +115,15 @@ export function TasksView() {
                     <li key={item.id} className="group flex min-h-12 items-center gap-2 rounded-2xl bg-[var(--surface-elevated)] pl-3 pr-1">
                       <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.title} disabled={item.id.startsWith('tmp-')} onClick={() => toggleTask(item)} className={`grid size-6 shrink-0 place-items-center rounded-md border transition-colors ${item.done ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]' : 'border-[var(--border-strong)]'}`}>{item.done && <Check className="size-4" />}</button>
                       <span className={`flex-1 py-2 text-sm break-words ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.title}</span>
+                      {item.cardId && <BoardLink />}
                       <button type="button" aria-label={`Delete ${item.title}`} disabled={item.id.startsWith('tmp-')} onClick={() => removeTask(item)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-4" /></button>
                     </li>
                   ))}
                 </ul>
-                <AddTask onAdd={(title) => add(key, [title])} />
-                <FromBoard cards={openCards.filter((card) => !list.some((item) => item.title === card.title))} onPick={(title) => add(key, [title])} />
+                <AddTask onAdd={(title) => add(key, [{ title }])} />
+                <FromBoard cards={openCards.filter((card) => !list.some((item) => item.cardId === card.id || item.title === card.title))} onPick={(card) => add(key, [{ title: card.title, cardId: card.id }])} />
                 {list.length === 0 && previous.length > 0 && (
-                  <button type="button" onClick={() => add(key, previous.map((item) => item.title))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
+                  <button type="button" onClick={() => add(key, previous.map(({ title, cardId }) => ({ title, cardId })))} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"><Copy className="size-3" />Copy yesterday&apos;s list</button>
                 )}
               </Panel>
             );
@@ -133,8 +134,18 @@ export function TasksView() {
   );
 }
 
-/** Adds a board card that is still open as a task for the day, using its title. */
-function FromBoard({ cards, onPick }: { cards: BoardCardData[]; onPick: (title: string) => void }) {
+/** Marks a task that came from the board: finishing it also moves its card to Done. */
+export function BoardLink() {
+  return (
+    <span title="From your board. Finishing it moves the card to Done." className="shrink-0 text-muted-foreground">
+      <Columns3 className="size-3.5" aria-hidden />
+      <span className="sr-only">From your board</span>
+    </span>
+  );
+}
+
+/** Adds a board card that is still open as a task for the day, linked so finishing it moves the card to Done. */
+function FromBoard({ cards, onPick }: { cards: BoardCardData[]; onPick: (card: BoardCardData) => void }) {
   if (cards.length === 0) return null;
   return (
     // The native select sits invisibly over the label, so phones get their own picker.
@@ -146,7 +157,7 @@ function FromBoard({ cards, onPick }: { cards: BoardCardData[]; onPick: (title: 
         value=""
         onChange={(event) => {
           const card = cards.find((item) => item.id === event.target.value);
-          if (card) onPick(card.title);
+          if (card) onPick(card);
         }}
         aria-label="Add a task from the board"
         className="absolute inset-0 cursor-pointer opacity-0"
