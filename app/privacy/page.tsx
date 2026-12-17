@@ -54,8 +54,7 @@ export default function PrivacyPolicyPage() {
             <ul className="list-disc space-y-2 pl-6">
               <li><strong>Account information:</strong> name, email address, authentication credentials, and account settings.</li>
               <li><strong>Habit data:</strong> habit names, schedules, times of day, check-ins, completion history, streaks, and freeze activity.</li>
-              <li><strong>Task data:</strong> task names, dates, and completion status.</li>
-              <li><strong>Board data:</strong> kanban card titles, notes, and the column each card is in.</li>
+              <li><strong>Task data:</strong> task names, the day each task is planned for, its status (to do, in progress, or done), its order within the day, and, for an unfinished task carried over to a later day, the day it moved to.</li>
               <li><strong>Preferences:</strong> your chosen accent, background, and text colors.</li>
               <li><strong>Billing information:</strong> payments are handled by Stripe. We receive your subscription status, billing period dates, and a Stripe customer identifier. We do not receive or store your full card number.</li>
               <li><strong>Support communications:</strong> information you send when requesting support or providing feedback.</li>
@@ -98,7 +97,7 @@ export default function PrivacyPolicyPage() {
             </p>
             <ul className="list-disc space-y-2 pl-6">
               <li>create, authenticate, and maintain your account;</li>
-              <li>provide habit, task, board, streak, and analytics features;</li>
+              <li>provide habit, task planning, streak, and analytics features;</li>
               <li>calculate consistency, completion rates, trends, and personal insights;</li>
               <li>save your settings and personalization choices;</li>
               <li>process payments and manage your subscription;</li>
@@ -157,7 +156,7 @@ export default function PrivacyPolicyPage() {
               <li>in connection with a merger, financing, acquisition, reorganization, or transfer of assets, subject to applicable law.</li>
             </ul>
             <p>
-              We do not sell your personal productivity data. We do not use your habit, task, or board data for third-party advertising.
+              We do not sell your personal productivity data. We do not use your habit or task data for third-party advertising.
             </p>
           </Section>
 
@@ -187,7 +186,7 @@ export default function PrivacyPolicyPage() {
 
           <Section title="11. Account deletion">
             <p>
-              When you confirm account deletion with your password, Aevia deletes user-owned application records from live systems, including appearance settings, habits, check-ins, freeze records, tasks, board cards, consent records, and subscription records.
+              When you confirm account deletion with your password, Aevia deletes user-owned application records from live systems, including appearance settings, habits, check-ins, freeze records, tasks, consent records, and subscription records.
             </p>
             <p>
               Your paid subscription is cancelled immediately, so you will not be billed again. Stripe may keep payment and invoice records as required by law and under its own privacy policy.

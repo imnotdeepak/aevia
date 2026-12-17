@@ -75,7 +75,7 @@ export default function TermsOfServicePage() {
 
           <Section title="4. What Aevia provides">
             <p>
-              Aevia provides personal productivity and self-tracking tools, including habit tracking, task planning, a kanban board, streaks, freeze tokens, progress visualizations, and analytics.
+              Aevia provides personal productivity and self-tracking tools, including habit tracking, daily task planning, streaks, freeze tokens, progress visualizations, and analytics.
             </p>
             <p>
               Aevia is not a medical, mental-health, financial, legal, or other professional advisory service. Information and insights shown by the Service are for general productivity and self-reflection purposes only.
@@ -84,7 +84,7 @@ export default function TermsOfServicePage() {
 
           <Section title="5. Your content and data">
             <p>
-              You retain ownership of content and personal productivity data you submit to Aevia, including habits, tasks, board cards, check-ins, and appearance preferences (“User Content”).
+              You retain ownership of content and personal productivity data you submit to Aevia, including habits, tasks, check-ins, and appearance preferences (“User Content”).
             </p>
             <p>
               You grant us a limited, non-exclusive license to host, process, transmit, and display User Content only as needed to provide, secure, maintain, and improve the Service.

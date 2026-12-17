@@ -176,10 +176,6 @@ export const task = pgTable(
     date: text('date').notNull(),
     // todo, doing or done (see TASK_STATUSES in lib/planner.ts). Unfinished tasks carry over to the next day (see carriedTo).
     status: text('status').notNull().default('todo'),
-    // Legacy: replaced by status and by the board being folded into tasks. No longer read or written;
-    // kept until the version that stopped using them is live everywhere, then they can be dropped.
-    done: boolean('done').notNull().default(false),
-    cardId: text('card_id').references(() => boardCard.id, { onDelete: 'set null' }),
     // Set on an unfinished task once a copy of it has carried over to a later day (that day's date).
     // The original stays on its own day, read-only, as a record of what was left.
     carriedTo: text('carried_to'),
@@ -187,24 +183,5 @@ export const task = pgTable(
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (table) => [index('task_user_date_idx').on(table.userId, table.date), index('task_card_idx').on(table.cardId)],
-);
-
-// Legacy: the board was folded into tasks (its cards were converted). No longer read or written.
-export const boardCard = pgTable(
-  'board_card',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    title: text('title').notNull(),
-    notes: text('notes').notNull().default(''),
-    // One of the column ids in lib/planner.ts.
-    status: text('status').notNull().default('todo'),
-    // Order within a column. New cards use a timestamp so they sort last; moves renumber from 0.
-    position: integer('position').notNull().default(0),
-    createdAt: timestamp('created_at').notNull().defaultNow(),
-  },
-  (table) => [index('board_card_user_idx').on(table.userId)],
+  (table) => [index('task_user_date_idx').on(table.userId, table.date)],
 );
