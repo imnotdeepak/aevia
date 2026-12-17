@@ -20,6 +20,14 @@ export function ProgressRing({ value, size = 112, thickness, segments, children 
     if (share > 0) arcs.push({ color: segment.color, start: (at / 100) * circumference, length: (share / 100) * circumference });
     at += share;
   }
+  // Leave a thin gap where two colors meet, so each stretch reads on its own.
+  if (arcs.length > 1) {
+    const gap = Math.max(2, stroke * 0.5);
+    for (const arc of arcs) {
+      arc.start += gap / 2;
+      arc.length = Math.max(arc.length - gap, 1);
+    }
+  }
   const circle = { cx: size / 2, cy: size / 2, r: radius, fill: 'none', strokeWidth: stroke };
   return (
     <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
