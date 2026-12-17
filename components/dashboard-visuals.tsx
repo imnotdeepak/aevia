@@ -5,37 +5,50 @@ export type RingSegment = { color: string; value: number };
 
 /**
  * A ring filled to `value` percent in the accent color, or, when `segments` is given, split into
- * those colored stretches one after another (clockwise from the top). `thickness` is the width of
- * the ring in pixels; it defaults to a share of the size. Drawn as SVG strokes so the edges stay
- * smooth however thin the ring is.
+ * those colored stretches one after another (clockwise from the top), with a thin gap where two
+ * colors meet. `thickness` is the width of the ring in pixels; it defaults to a share of the size.
+ *
+ * Each stretch is an SVG arc drawn in place, starting from the top, rather than a rotated circle:
+ * rotating the drawing with CSS let some browsers resample it and nudge one side by a pixel.
  */
 export function ProgressRing({ value, size = 112, thickness, segments, children }: { value: number; size?: number; thickness?: number; segments?: RingSegment[]; children?: ReactNode }) {
   const stroke = thickness ?? Math.round(size * 0.12);
+  const center = size / 2;
   const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const arcs: { color: string; start: number; length: number }[] = [];
+
+  // Stretches as fractions of the circle, from 0 at the top going clockwise.
+  const arcs: { color: string; from: number; to: number }[] = [];
   let at = 0;
   for (const segment of segments ?? [{ color: 'var(--accent)', value }]) {
-    const share = Math.min(Math.max(segment.value, 0), 100 - at);
-    if (share > 0) arcs.push({ color: segment.color, start: (at / 100) * circumference, length: (share / 100) * circumference });
-    at += share;
+    const share = Math.min(Math.max(segment.value, 0), 100 - at) / 100;
+    if (share > 0) arcs.push({ color: segment.color, from: at / 100, to: at / 100 + share });
+    at += share * 100;
   }
-  // Leave a thin gap where two colors meet, so each stretch reads on its own.
   if (arcs.length > 1) {
-    const gap = Math.max(2, stroke * 0.5);
+    const half = Math.max(2, stroke * 0.5) / (2 * Math.PI * radius) / 2;
     for (const arc of arcs) {
-      arc.start += gap / 2;
-      arc.length = Math.max(arc.length - gap, 1);
+      const middle = (arc.from + arc.to) / 2;
+      arc.from = Math.min(arc.from + half, middle - 0.001);
+      arc.to = Math.max(arc.to - half, middle + 0.001);
     }
   }
-  const circle = { cx: size / 2, cy: size / 2, r: radius, fill: 'none', strokeWidth: stroke };
+
+  const point = (fraction: number) => {
+    const angle = fraction * 2 * Math.PI;
+    return `${(center + radius * Math.sin(angle)).toFixed(3)} ${(center - radius * Math.cos(angle)).toFixed(3)}`;
+  };
+  const ring = { fill: 'none', strokeWidth: stroke };
   return (
     <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle {...circle} stroke="var(--surface-elevated)" />
-        {arcs.map((arc, index) => (
-          <circle key={index} {...circle} stroke={arc.color} strokeDasharray={`${arc.length} ${circumference}`} strokeDashoffset={-arc.start} />
-        ))}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="absolute inset-0" aria-hidden>
+        <circle cx={center} cy={center} r={radius} stroke="var(--surface-elevated)" {...ring} />
+        {arcs.map((arc, index) =>
+          arc.to - arc.from >= 0.9999 ? (
+            <circle key={index} cx={center} cy={center} r={radius} stroke={arc.color} {...ring} />
+          ) : (
+            <path key={index} d={`M ${point(arc.from)} A ${radius} ${radius} 0 ${arc.to - arc.from > 0.5 ? 1 : 0} 1 ${point(arc.to)}`} stroke={arc.color} {...ring} />
+          ),
+        )}
       </svg>
       <div className="relative grid place-items-center" style={{ width: size - 2 * stroke }}>
         {children ?? <span className="text-xl font-semibold">{value}%</span>}
